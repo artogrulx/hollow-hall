@@ -11,6 +11,9 @@ A single-file, first-person 3D horror game in pure WebGL (no libraries, no asset
 - Microphone (optional): your voice and breath are noise that monsters hear. Processed locally, never recorded or sent anywhere.
 - 5.1 surround: pick "5.1 surround" in Sound (your OS must expose a 5.1 output; the game warns and falls back to stereo otherwise). Monsters are panned across front/center/rear speakers with their own positions, the Hunter's growl feeds the subwoofer, and "Test 5.1 speakers" walks through each channel.
 - Speakers/audio: pick the output device (speakers, headphones, the DualSense speaker), switch between 3D spatial (HRTF) headphone sound and plain stereo for speakers, and set volume. If a DualSense is plugged in over USB its speaker is auto-detected and plays heartbeats, stingers and scares in your hands.
+- Graphics: High/Medium/Low presets plus automatic resolution scaling that drops pixels when the frame rate sags and restores them when it recovers.
+- Difficulty: Easy / Normal / Nightmare (monster speed, hearing, battery drain, scare frequency). Your best escape time is saved on this device.
+- Atmosphere: cave reverb on all one-shot sounds, random drips, creaks and whispers, and a faint chime that quickens as you near a key.
 - Touch: virtual stick, drag to look, on-screen buttons.
 
 ## How the repo is used

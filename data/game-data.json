@@ -1,7 +1,7 @@
 {
-  "version": "4.0.0",
+  "version": "4.1.0",
   "title": "HOLLOW HALL",
-  "news": "Everything is sharper now. You will wish it were not.",
+  "news": "Choose your difficulty. Something is already listening.",
   "mazeSize": 14,
   "keys": 6,
   "batteries": 12,
