@@ -1,6 +1,6 @@
 # HOLLOW HALL
 
-A single-file, first-person 3D horror game in pure WebGL (no libraries, no assets). Find every key in a huge procedural maze and reach the door.
+A single-file, first-person 3D horror game in pure WebGL (no libraries, no assets): procedural bump-mapped surfaces (cellar brick, wainscot and wallpaper, marble tile, stained ceilings), hundreds of props (crates, barrels, bones, pipes, beams, lamps with real point lights), blood and decals, a first-person flashlight and hands, dust in the beam, and a post-processing pass (bloom, chromatic aberration, glitch). Find every key in a huge procedural maze and reach the door.
 
 **Monsters:** Weepers (move only when unseen) · Hunters (hear you run, lunge) · Lurkers (advance while your light is off) · Crawlers (fast stop-go skitterers). Each has its own jumpscare, positional audio, and scripted scares keep you on edge.
 
@@ -9,6 +9,7 @@ A single-file, first-person 3D horror game in pure WebGL (no libraries, no asset
 - Controller (standard mapping): sticks, R2 run, L2 hold breath, X/R1 light, Start pause. Rumble via the Gamepad API.
 - DualSense adaptive triggers + lightbar: click "Connect DualSense" (WebHID, Chrome/Edge; USB or Bluetooth). R2 gets heavier as stamina drains, L2 tightens as monsters close in. Experimental: untested on real hardware.
 - Microphone (optional): your voice and breath are noise that monsters hear. Processed locally, never recorded or sent anywhere.
+- 5.1 surround: pick "5.1 surround" in Sound (your OS must expose a 5.1 output; the game warns and falls back to stereo otherwise). Monsters are panned across front/center/rear speakers with their own positions, the Hunter's growl feeds the subwoofer, and "Test 5.1 speakers" walks through each channel.
 - Speakers/audio: pick the output device (speakers, headphones, the DualSense speaker), switch between 3D spatial (HRTF) headphone sound and plain stereo for speakers, and set volume. If a DualSense is plugged in over USB its speaker is auto-detected and plays heartbeats, stingers and scares in your hands.
 - Touch: virtual stick, drag to look, on-screen buttons.
 

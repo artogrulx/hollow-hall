@@ -1,7 +1,7 @@
 {
-  "version": "3.1.0",
+  "version": "4.0.0",
   "title": "HOLLOW HALL",
-  "news": "The halls have grown. So has what lives in them.",
+  "news": "Everything is sharper now. You will wish it were not.",
   "mazeSize": 14,
   "keys": 6,
   "batteries": 12,
