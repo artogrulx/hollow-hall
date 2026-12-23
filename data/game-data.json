@@ -1,7 +1,7 @@
 {
   "version": "1.0.0",
   "title": "HOLLOW HALL",
-  "news": "Something moved in the east wing. Keep the light on it.",
+  "news": "Something moved in the east wing. Keep the light on it. (Live from the server.)",
   "mazeSize": 11,
   "keys": 4,
   "batteries": 5,
