@@ -9,6 +9,7 @@ A single-file, first-person 3D horror game in pure WebGL (no libraries, no asset
 - Controller (standard mapping): sticks, R2 run, L2 hold breath, X/R1 light, Start pause. Rumble via the Gamepad API.
 - DualSense adaptive triggers + lightbar: click "Connect DualSense" (WebHID, Chrome/Edge; USB or Bluetooth). R2 gets heavier as stamina drains, L2 tightens as monsters close in. Experimental: untested on real hardware.
 - Microphone (optional): your voice and breath are noise that monsters hear. Processed locally, never recorded or sent anywhere.
+- Speakers/audio: pick the output device (speakers, headphones, the DualSense speaker), switch between 3D spatial (HRTF) headphone sound and plain stereo for speakers, and set volume. If a DualSense is plugged in over USB its speaker is auto-detected and plays heartbeats, stingers and scares in your hands.
 - Touch: virtual stick, drag to look, on-screen buttons.
 
 ## How the repo is used
