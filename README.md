@@ -1,13 +1,15 @@
 # HOLLOW HALL
 
-A single-file, first-person 3D horror game in pure WebGL (no libraries, no assets). Find every key in a dark procedural maze and reach the door.
+A single-file, first-person 3D horror game in pure WebGL (no libraries, no assets). Find every key in a huge procedural maze and reach the door.
 
-- **Weeper** moves only when you aren't looking at it.
-- **Hunter** hears you sprint and chases.
-- **Lurker** advances while your flashlight is off.
-- Scripted scares, and a jumpscare when something catches you.
+**Monsters:** Weepers (move only when unseen) · Hunters (hear you run, lunge) · Lurkers (advance while your light is off) · Crawlers (fast stop-go skitterers). Each has its own jumpscare, positional audio, and scripted scares keep you on edge.
 
-Controls: WASD move, mouse look (click to lock), Shift sprint (loud), F flashlight. Headphones recommended (all audio is synthesised).
+**Controls**
+- Keyboard/mouse: WASD, mouse look (click to lock), Shift run, Space hold breath, F flashlight
+- Controller (standard mapping): sticks, R2 run, L2 hold breath, X/R1 light, Start pause. Rumble via the Gamepad API.
+- DualSense adaptive triggers + lightbar: click "Connect DualSense" (WebHID, Chrome/Edge; USB or Bluetooth). R2 gets heavier as stamina drains, L2 tightens as monsters close in. Experimental: untested on real hardware.
+- Microphone (optional): your voice and breath are noise that monsters hear. Processed locally, never recorded or sent anywhere.
+- Touch: virtual stick, drag to look, on-screen buttons.
 
 ## How the repo is used
 
