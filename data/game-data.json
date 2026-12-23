@@ -1,0 +1,19 @@
+{
+  "version": "1.0.0",
+  "title": "HOLLOW HALL",
+  "news": "Something moved in the east wing. Keep the light on it.",
+  "mazeSize": 11,
+  "keys": 4,
+  "batteries": 5,
+  "stalkerSpeed": 62,
+  "stalkerSpeedPerKey": 9,
+  "flashlightRange": 230,
+  "batteryDrainPerSec": 1.6,
+  "messages": [
+    "It only moves when you look away.",
+    "Don't let the light die.",
+    "You hear breathing. It isn't yours.",
+    "The walls remember you.",
+    "Four keys. One door. One of you leaves."
+  ]
+}

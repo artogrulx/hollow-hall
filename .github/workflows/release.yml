@@ -1,0 +1,37 @@
+name: Create Release
+
+# Push a tag like v1.1.0 -> a GitHub Release is created whose notes embed
+# data/game-data.json. The live game fetches that release at runtime.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build release notes (embeds live game data)
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          jq --arg v "$VERSION" '.version = $v' data/game-data.json > /tmp/data.json
+          {
+            echo "## Hollow Hall ${GITHUB_REF_NAME}"
+            echo
+            echo "Game data served live to players (do not remove this block):"
+            echo
+            echo '```json'
+            cat /tmp/data.json
+            echo '```'
+          } > notes.md
+          mkdir dist && cp index.html dist/ && cp /tmp/data.json dist/game-data.json
+          (cd dist && zip -r ../hollow-hall-${GITHUB_REF_NAME}.zip .)
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "hollow-hall-${GITHUB_REF_NAME}.zip" \
+            --title "Hollow Hall ${GITHUB_REF_NAME}" --notes-file notes.md
