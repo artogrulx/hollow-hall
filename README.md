@@ -1,8 +1,13 @@
 # HOLLOW HALL
 
-A single-file HTML horror game. Find every key in a dark, shifting maze and reach the door — but **the thing in the halls only moves when you aren't looking at it.** Keep your light on it, and don't let the battery die.
+A single-file, first-person 3D horror game in pure WebGL (no libraries, no assets). Find every key in a dark procedural maze and reach the door.
 
-Controls: WASD/arrows to move, mouse to aim the flashlight, F toggles the light. Headphones recommended (all audio is synthesised).
+- **Weeper** moves only when you aren't looking at it.
+- **Hunter** hears you sprint and chases.
+- **Lurker** advances while your flashlight is off.
+- Scripted scares, and a jumpscare when something catches you.
+
+Controls: WASD move, mouse look (click to lock), Shift sprint (loud), F flashlight. Headphones recommended (all audio is synthesised).
 
 ## How the repo is used
 

@@ -6,15 +6,19 @@
 <title>HOLLOW HALL</title>
 <style>
   html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:"Courier New",monospace;color:#b9b0a0;user-select:none}
-  canvas{display:block;width:100vw;height:100vh}
+  canvas{display:block;width:100vw;height:100vh;cursor:none}
   #hud{position:fixed;left:16px;top:12px;font-size:14px;letter-spacing:2px;text-shadow:0 0 6px #000;pointer-events:none}
   #bat{width:140px;height:8px;border:1px solid #6b6455;margin-top:6px}
   #bat>i{display:block;height:100%;background:#cbb98a;width:100%}
-  #msg{position:fixed;left:0;right:0;bottom:8%;text-align:center;font-size:18px;color:#8a1b1b;letter-spacing:3px;opacity:0;transition:opacity 1.2s;pointer-events:none;text-shadow:0 0 8px #000}
-  #ver{position:fixed;right:12px;bottom:8px;font-size:11px;opacity:.5}
-  #screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,.88);text-align:center;padding:20px}
+  #msg{position:fixed;left:0;right:0;bottom:10%;text-align:center;font-size:18px;color:#a11;letter-spacing:3px;opacity:0;transition:opacity 1s;pointer-events:none;text-shadow:0 0 8px #000}
+  #ver{position:fixed;right:12px;bottom:8px;font-size:11px;opacity:.5;pointer-events:none}
+  #fear,#flash{position:fixed;inset:0;pointer-events:none;opacity:0}
+  #fear{background:radial-gradient(ellipse at center,transparent 35%,rgba(110,0,0,.95))}
+  #flash{background:#fff}
+  #dot{position:fixed;left:50%;top:50%;width:3px;height:3px;margin:-1px;background:rgba(200,200,190,.4);border-radius:50%;pointer-events:none}
+  #screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,.9);text-align:center;padding:20px}
   #screen h1{font-size:clamp(36px,9vw,92px);margin:0 0 8px;color:#a11;letter-spacing:.25em;text-shadow:0 0 24px #600;animation:flick 4s infinite}
-  #screen p{max-width:560px;line-height:1.6;margin:6px 0}
+  #screen p{max-width:600px;line-height:1.6;margin:6px 0}
   #screen button{margin-top:22px;background:none;border:1px solid #a11;color:#d33;font:inherit;font-size:18px;padding:10px 28px;letter-spacing:4px;cursor:pointer}
   #screen button:hover{background:#a11;color:#000}
   #sync{font-size:12px;opacity:.6;margin-top:18px}
@@ -24,238 +28,327 @@
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="fear"></div><div id="flash"></div><div id="dot"></div>
 <div id="hud"><div id="keys"></div><div id="bat"><i></i></div></div>
 <div id="msg"></div>
 <div id="ver"></div>
 <div id="screen">
   <h1 id="title">HOLLOW HALL</h1>
   <p id="news">Contacting the server&hellip;</p>
-  <p>Find every key, then reach the door. <b>It moves only when you are not looking at it</b> &mdash; keep your light on it.</p>
-  <p>WASD / arrows: move &nbsp;·&nbsp; Mouse: aim light &nbsp;·&nbsp; F: light on/off &nbsp;·&nbsp; Headphones recommended.</p>
+  <p>Find every key, then reach the glowing door. Three things hunt you here:<br>
+  <b style="color:#d8d2c4">the Weeper</b> moves only when you aren't looking at it &middot;
+  <b style="color:#d33">the Hunter</b> hears you run &middot;
+  <b style="color:#888">the Lurker</b> advances while your light is off.</p>
+  <p>WASD move &nbsp;·&nbsp; Mouse look (click to lock) &nbsp;·&nbsp; Shift sprint (loud) &nbsp;·&nbsp; F flashlight &nbsp;·&nbsp; Headphones. In the dark.</p>
   <button id="go" disabled>ENTER</button>
   <div id="sync"></div>
 </div>
 <script>
 "use strict";
-/* ---------- Live data: latest GitHub Release, falling back to bundled JSON ---------- */
-const REPO = "artogrulx/hollow-hall"; // replaced automatically on Pages (owner.github.io/repo); set manually elsewhere
-const DEFAULTS = {version:"0.0.0",title:"HOLLOW HALL",news:"",mazeSize:11,keys:4,batteries:5,stalkerSpeed:62,
-  stalkerSpeedPerKey:9,flashlightRange:230,batteryDrainPerSec:1.6,messages:["Don't let the light die."]};
+/* ================= Live data: latest GitHub Release, fallback to bundled JSON ================= */
+const REPO = "artogrulx/hollow-hall";
+const DEFAULTS = {version:"0.0.0",title:"HOLLOW HALL",news:"",mazeSize:8,keys:4,batteries:6,
+  weepers:2,hunters:1,lurkers:1,weeperSpeed:2.0,hunterSpeed:3.0,lurkerSpeed:2.0,speedPerKey:.2,
+  flashlightRange:16,batteryDrainPerSec:1.4,eventEverySec:35,messages:["Don't let the light die."]};
 let CFG = {...DEFAULTS};
-
 function repoSlug(){
-  const h = location.hostname, m = h.match(/^([^.]+)\.github\.io$/);
+  const m = location.hostname.match(/^([^.]+)\.github\.io$/);
   if (m){ const p = location.pathname.split("/").filter(Boolean)[0]; if (p) return m[1]+"/"+p; }
-  return REPO.includes("OWNER") ? null : REPO;
+  return REPO;
 }
 async function loadData(){
-  const slug = repoSlug();
-  if (slug){
-    try{
-      const r = await fetch(`https://api.github.com/repos/${slug}/releases/latest`,{headers:{Accept:"application/vnd.github+json"},cache:"no-store"});
-      if (r.ok){
-        const rel = await r.json();
-        const m = (rel.body||"").match(/```json\s*([\s\S]*?)```/);
-        if (m){ return {data:JSON.parse(m[1]), src:"GitHub Release "+rel.tag_name}; }
-      }
-    }catch(e){ console.warn("release fetch failed",e); }
-  }
   try{
-    const r = await fetch("data/game-data.json?"+Date.now(),{cache:"no-store"});
-    if (r.ok) return {data:await r.json(), src:"bundled data (offline fallback)"};
-  }catch(e){}
+    const r = await fetch(`https://api.github.com/repos/${repoSlug()}/releases/latest`,{headers:{Accept:"application/vnd.github+json"},cache:"no-store"});
+    if (r.ok){ const rel = await r.json(); const m = (rel.body||"").match(/```json\s*([\s\S]*?)```/);
+      if (m) return {data:JSON.parse(m[1]), src:"GitHub Release "+rel.tag_name}; }
+  }catch(e){ console.warn("release fetch failed",e); }
+  try{ const r = await fetch("data/game-data.json?"+Date.now(),{cache:"no-store"});
+    if (r.ok) return {data:await r.json(), src:"bundled data (offline fallback)"}; }catch(e){}
   return {data:{}, src:"built-in defaults"};
 }
 
-/* ---------- Setup ---------- */
-const cv = document.getElementById("c"), ctx = cv.getContext("2d");
-const dark = document.createElement("canvas"), dctx = dark.getContext("2d");
-const T = 48; // tile size
-let W,H; function resize(){ W=cv.width=dark.width=innerWidth; H=cv.height=dark.height=innerHeight; } addEventListener("resize",resize); resize();
+/* ================= WebGL (no libraries) ================= */
+const cv = document.getElementById("c");
+const gl = cv.getContext("webgl",{antialias:true});
+const VS = `attribute vec3 aPos;attribute vec3 aNorm;uniform mat4 uVP,uModel;varying vec3 vW,vN;
+void main(){vec4 w=uModel*vec4(aPos,1.);vW=w.xyz;vN=mat3(uModel)*aNorm;gl_Position=uVP*w;}`;
+const FS = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec3 vW,vN;uniform vec3 uCam,uDir,uColor;uniform float uEmis,uMat,uLight,uRange,uFlick;
+float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+void main(){
+  vec3 N=normalize(vN),base=uColor;
+  if(uMat<.5){
+    if(N.y>.5){ vec2 uv=vW.xz; vec2 f=fract(uv*.8); float g=step(f.x,.03)+step(f.y,.03); base=mix(vec3(.17,.14,.11)*(.5+n(uv*5.)),vec3(.03),min(g,1.)); base=mix(base,vec3(.22,.02,.02),smoothstep(.66,.8,n(uv*.9+3.))*.8); }
+    else if(N.y<-.5){ base=vec3(.1,.1,.09)*(.5+n(vW.xz*4.)); }
+    else { vec2 uv=abs(N.x)>.5?vec2(vW.z,vW.y):vec2(vW.x,vW.y); vec2 b=uv*vec2(1.2,3.); b.x+=mod(floor(b.y),2.)*.5; vec2 f=fract(b);
+      float m=min(step(f.x,.05)+step(f.y,.1),1.); base=mix(vec3(.34,.27,.22)*(.45+.8*n(uv*7.)),vec3(.05),m);
+      base=mix(base,vec3(.3,.02,.02),smoothstep(.6,.78,n(uv*vec2(1.6,.5)+7.))*.85); }
+  }
+  vec3 L=uCam-vW;float d=length(L);vec3 Ld=L/d;
+  float spot=smoothstep(.80,.94,dot(-Ld,uDir))*uLight;
+  float att=clamp(1.-d/uRange,0.,1.);att*=att;
+  float diff=max(dot(N,Ld),0.)*.65+.35;
+  vec3 col=base*(spot*att*diff*uFlick*vec3(1.,.93,.78)*1.9+.018);
+  col+=base*.5*max(0.,1.-d/2.2)*.35;
+  col+=base*uEmis*exp(-d*.07);
+  gl_FragColor=vec4(pow(col,vec3(.4545)),1.);
+}`;
+function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(o);return o;}
+const prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(prog);gl.useProgram(prog);
+const U={};["uVP","uModel","uCam","uDir","uColor","uEmis","uMat","uLight","uRange","uFlick"].forEach(k=>U[k]=gl.getUniformLocation(prog,k));
+const aPos=gl.getAttribLocation(prog,"aPos"),aNorm=gl.getAttribLocation(prog,"aNorm");
+gl.enableVertexAttribArray(aPos);gl.enableVertexAttribArray(aNorm);gl.enable(gl.DEPTH_TEST);
 
-let grid, N, player, stalker, items, exitCell, keysGot, battery, lightOn, mouse={x:0,y:0}, aim=0;
-let state="menu", t=0, shake=0, flash=0, msgTimer=0, lastSeenFlag=false;
-const keys = {};
-addEventListener("keydown",e=>{keys[e.key.toLowerCase()]=true; if(e.key.toLowerCase()==="f") lightOn=!lightOn&&battery>0; });
+/* matrices (column-major) */
+const ID=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],dot3=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const norm=a=>{const l=Math.hypot(...a)||1;return a.map(v=>v/l);};
+function persp(f,a,n,fa){const t=1/Math.tan(f/2),nf=1/(n-fa);return [t/a,0,0,0,0,t,0,0,0,0,(fa+n)*nf,-1,0,0,2*fa*n*nf,0];}
+function lookAt(e,c,u){const z=norm(sub(e,c)),x=norm(cross(u,z)),y=cross(z,x);return [x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-dot3(x,e),-dot3(y,e),-dot3(z,e),1];}
+function mul(a,b){const o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s;}return o;}
+
+/* geometry */
+function quad(a,p0,p1,p2,p3,n){for(const p of [p0,p1,p2,p0,p2,p3])a.push(p[0],p[1],p[2],n[0],n[1],n[2]);}
+const cubeBuf=gl.createBuffer(); {const v=[];
+  for(const n of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]){
+    const a=n[0]?[0,1,0]:[1,0,0],b=cross(n,a),P=(s,t)=>[n[0]*.5+a[0]*s*.5+b[0]*t*.5,n[1]*.5+a[1]*s*.5+b[1]*t*.5,n[2]*.5+a[2]*s*.5+b[2]*t*.5];
+    quad(v,P(-1,-1),P(1,-1),P(1,1),P(-1,1),n);}
+  gl.bindBuffer(gl.ARRAY_BUFFER,cubeBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);}
+const worldBuf=gl.createBuffer();let worldCount=0;
+function bindBuf(b){gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.vertexAttribPointer(aPos,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(aNorm,3,gl.FLOAT,false,24,12);}
+function box(x,y,z,sx,sy,sz,yaw,col,em){const c=Math.cos(yaw),s=Math.sin(yaw);
+  gl.uniformMatrix4fv(U.uModel,false,[sx*c,0,-sx*s,0,0,sy,0,0,sz*s,0,sz*c,0,x,y,z,1]);
+  gl.uniform3fv(U.uColor,col);gl.uniform1f(U.uEmis,em||0);gl.uniform1f(U.uMat,1);gl.drawArrays(gl.TRIANGLES,0,36);}
+function part(m,lx,ly,lz,sx,sy,sz,col,em){const k=m.k||1,c=Math.cos(m.yaw),s=Math.sin(m.yaw);
+  box(m.x+(c*lx+s*lz)*k,ly*k,m.z+(-s*lx+c*lz)*k,sx*k,sy*k,sz*k,m.yaw,col,em);}
+
+/* ================= Game state ================= */
+const S=3,H=3;                       // cell size / wall height (world units)
+let grid,N,player,mons,items,exitCell,keysGot,battery,lightOn,state="menu",btnMode="start";
+let t=0,shake=0,blackout=0,flickerT=0,eventT=30,app=null,scareT=0,scareM=null,beatT=0,bobT=0,locked=false,fear=0;
+const keys={};
+const msgEl=document.getElementById("msg"),flashEl=document.getElementById("flash"),fearEl=document.getElementById("fear");
+let msgTimer;function showMsg(s,ms){msgEl.textContent=s;msgEl.style.opacity=1;clearTimeout(msgTimer);msgTimer=setTimeout(()=>msgEl.style.opacity=0,ms||3500);}
+
+addEventListener("keydown",e=>{const k=e.key.toLowerCase();keys[k]=true;if(k==="f"&&state==="play")lightOn=!lightOn&&battery>0;if(k==="tab")e.preventDefault();});
 addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
-addEventListener("mousemove",e=>{mouse.x=e.clientX;mouse.y=e.clientY;});
-addEventListener("touchmove",e=>{const q=e.touches[0];mouse.x=q.clientX;mouse.y=q.clientY;},{passive:true});
+let mdown=false;cv.addEventListener("mousedown",()=>{mdown=true;if(state==="play"&&!locked)tryLock();});addEventListener("mouseup",()=>mdown=false);
+addEventListener("mousemove",e=>{if(state!=="play")return;if(document.pointerLockElement===cv||mdown){player.yaw+=e.movementX*.0022;player.pitch=Math.max(-1.2,Math.min(1.2,player.pitch-e.movementY*.0022));}});
+function tryLock(){try{const p=cv.requestPointerLock();if(p&&p.catch)p.catch(()=>{});}catch(e){}}
+document.addEventListener("pointerlockchange",()=>{if(document.pointerLockElement===cv)locked=true;else if(locked){locked=false;if(state==="play")pause();}});
+function pause(){state="paused";btnMode="resume";const s=document.getElementById("screen");s.style.display="flex";title("PAUSED","#a11");document.getElementById("news").textContent="It's still out there.";const b=document.getElementById("go");b.textContent="RESUME";b.disabled=false;}
+function title(txt,col){const e=document.getElementById("title");e.textContent=txt;e.style.color=col;}
 
-/* ---------- Maze ---------- */
-function genMaze(n){
-  N = n*2+1; grid = Array.from({length:N},()=>Array(N).fill(1));
-  const st=[[1,1]]; grid[1][1]=0;
-  while(st.length){
-    const [x,y]=st[st.length-1], d=[[2,0],[-2,0],[0,2],[0,-2]].sort(()=>Math.random()-.5);
-    let moved=false;
-    for(const [dx,dy] of d){
-      const nx=x+dx, ny=y+dy;
-      if(nx>0&&ny>0&&nx<N-1&&ny<N-1&&grid[ny][nx]){ grid[y+dy/2][x+dx/2]=0; grid[ny][nx]=0; st.push([nx,ny]); moved=true; break; }
-    }
-    if(!moved) st.pop();
-  }
-  // knock out a few walls for loops
-  for(let i=0;i<n*2;i++){ const x=1+Math.floor(Math.random()*(N-2)), y=1+Math.floor(Math.random()*(N-2)); if(grid[y][x]) grid[y][x]=0; }
-}
-const solid=(x,y)=>{const cx=Math.floor(x/T), cy=Math.floor(y/T); return cx<0||cy<0||cx>=N||cy>=N||grid[cy][cx]===1;};
-function freeCells(){ const a=[]; for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++) if(!grid[y][x]) a.push([x,y]); return a; }
-const center=(c)=>({x:(c[0]+.5)*T,y:(c[1]+.5)*T});
-function bfs(from,to){
-  const q=[from], prev=new Map(), key=(c)=>c[0]+","+c[1]; prev.set(key(from),null);
-  while(q.length){
-    const c=q.shift(); if(c[0]===to[0]&&c[1]===to[1]) break;
-    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
-      const n=[c[0]+dx,c[1]+dy]; if(grid[n[1]]?.[n[0]]!==0||prev.has(key(n))) continue; prev.set(key(n),c); q.push(n);
-    }
-  }
-  let cur=to; const path=[]; while(cur&&prev.has(key(cur))){ path.push(cur); cur=prev.get(key(cur)); }
-  return path.reverse();
-}
+/* ================= Maze ================= */
+function genMaze(n){N=n*2+1;grid=Array.from({length:N},()=>Array(N).fill(1));const st=[[1,1]];grid[1][1]=0;
+  while(st.length){const [x,y]=st[st.length-1],d=[[2,0],[-2,0],[0,2],[0,-2]].sort(()=>Math.random()-.5);let mv=false;
+    for(const [dx,dy] of d){const nx=x+dx,ny=y+dy;if(nx>0&&ny>0&&nx<N-1&&ny<N-1&&grid[ny][nx]){grid[y+dy/2][x+dx/2]=0;grid[ny][nx]=0;st.push([nx,ny]);mv=true;break;}}
+    if(!mv)st.pop();}
+  for(let i=0;i<n*2;i++){const x=1+Math.floor(Math.random()*(N-2)),y=1+Math.floor(Math.random()*(N-2));if(grid[y][x])grid[y][x]=0;}}
+const cellOf=v=>Math.floor(v/S),ctr=c=>(c+.5)*S;
+const solid=(x,z)=>{const cx=cellOf(x),cz=cellOf(z);return cx<0||cz<0||cx>=N||cz>=N||grid[cz][cx]===1;};
+const hit=(x,z,r)=>solid(x-r,z-r)||solid(x+r,z-r)||solid(x-r,z+r)||solid(x+r,z+r);
+function moveC(o,dx,dz,r){if(!hit(o.x+dx,o.z,r))o.x+=dx;if(!hit(o.x,o.z+dz,r))o.z+=dz;}
+function lineClear(x1,z1,x2,z2){const d=Math.hypot(x2-x1,z2-z1),n=Math.ceil(d/.3);for(let i=1;i<n;i++)if(solid(x1+(x2-x1)*i/n,z1+(z2-z1)*i/n))return false;return true;}
+function bfs(from,to){const q=[from],prev=new Map(),key=c=>c[0]+","+c[1];prev.set(key(from),null);
+  while(q.length){const c=q.shift();if(c[0]===to[0]&&c[1]===to[1])break;
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const n=[c[0]+dx,c[1]+dy];if(grid[n[1]]?.[n[0]]!==0||prev.has(key(n)))continue;prev.set(key(n),c);q.push(n);}}
+  let cur=to;const p=[];while(cur&&prev.has(key(cur))){p.push(cur);cur=prev.get(key(cur));}return p.reverse();}
+
+function buildWorld(){const v=[],X=N*S;
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){if(!grid[y][x])continue;const x0=x*S,x1=x0+S,z0=y*S,z1=z0+S;
+    if(x>0&&!grid[y][x-1])quad(v,[x0,0,z0],[x0,0,z1],[x0,H,z1],[x0,H,z0],[-1,0,0]);
+    if(x<N-1&&!grid[y][x+1])quad(v,[x1,0,z0],[x1,0,z1],[x1,H,z1],[x1,H,z0],[1,0,0]);
+    if(y>0&&!grid[y-1][x])quad(v,[x0,0,z0],[x1,0,z0],[x1,H,z0],[x0,H,z0],[0,0,-1]);
+    if(y<N-1&&!grid[y+1][x])quad(v,[x0,0,z1],[x1,0,z1],[x1,H,z1],[x0,H,z1],[0,0,1]);}
+  quad(v,[0,0,0],[X,0,0],[X,0,X],[0,0,X],[0,1,0]);quad(v,[0,H,0],[X,H,0],[X,H,X],[0,H,X],[0,-1,0]);
+  worldCount=v.length/6;gl.bindBuffer(gl.ARRAY_BUFFER,worldBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);}
 
 function newGame(){
-  genMaze(CFG.mazeSize);
-  const free=freeCells(); free.sort(()=>Math.random()-.5);
-  const start=[1,1]; player={...center(start),r:10,vx:0,vy:0,step:0};
-  items=[]; const far=free.filter(c=>Math.abs(c[0]-1)+Math.abs(c[1]-1)>6);
-  for(let i=0;i<CFG.keys;i++) items.push({type:"key",c:far.pop()});
-  for(let i=0;i<CFG.batteries;i++) items.push({type:"bat",c:free.pop()});
-  exitCell=[N-2,N-2]; grid[N-2][N-2]=0;
-  const sc=far.find(c=>Math.abs(c[0]-1)+Math.abs(c[1]-1)>12)||far[0];
-  stalker={...center(sc),path:[],repath:0,frozen:false};
-  keysGot=0; battery=100; lightOn=true; state="play"; t=0;
-  showMsg(CFG.messages[Math.floor(Math.random()*CFG.messages.length)]);
-  Audio_.start();
+  genMaze(CFG.mazeSize);exitCell=[N-2,N-2];grid[N-2][N-2]=0;buildWorld();
+  const pool=[];for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++)if(!grid[y][x])pool.push([x,y]);pool.sort(()=>Math.random()-.5);
+  const take=md=>{const i=pool.findIndex(c=>Math.abs(c[0]-1)+Math.abs(c[1]-1)>md&&!(c[0]===exitCell[0]&&c[1]===exitCell[1]));return pool.splice(i<0?0:i,1)[0];};
+  const yaw=grid[1][2]===0?Math.PI/2:Math.PI;
+  player={x:ctr(1),z:ctr(1),yaw,pitch:0,r:.35,moving:false,sprint:false};
+  mons=[];const spawn=(type,k)=>{const c=take(9);for(let i=0;i<k;i++){const cc=i?take(9):c;mons.push({type,x:ctr(cc[0]),z:ctr(cc[1]),yaw:0,path:[],repath:0,mode:"patrol",lost:0,frozen:false,t:Math.random()*9,pt:null,k:1});}};
+  spawn("weeper",CFG.weepers);spawn("hunter",CFG.hunters);spawn("lurker",CFG.lurkers);
+  items=[];for(let i=0;i<CFG.keys;i++){const c=take(6);items.push({type:"key",x:ctr(c[0]),z:ctr(c[1])});}
+  for(let i=0;i<CFG.batteries;i++){const c=take(0);items.push({type:"bat",x:ctr(c[0]),z:ctr(c[1])});}
+  keysGot=0;battery=100;lightOn=true;state="play";t=0;app=null;blackout=0;flickerT=0;eventT=CFG.eventEverySec*.6;shake=0;btnMode="start";
+  showMsg(CFG.messages[Math.floor(Math.random()*CFG.messages.length)]);Audio_.start();
 }
 
-/* ---------- Audio (synthesised, no assets) ---------- */
-const Audio_ = {
-  ac:null,
-  start(){
-    if(this.ac) return; const ac=this.ac=new (window.AudioContext||window.webkitAudioContext)();
-    const master=this.master=ac.createGain(); master.gain.value=.5; master.connect(ac.destination);
-    [55,55.7,82.4].forEach((f,i)=>{ const o=ac.createOscillator(), g=ac.createGain(); o.type=i==2?"sine":"sawtooth"; o.frequency.value=f; g.gain.value=i==2?.05:.035;
-      const lp=ac.createBiquadFilter(); lp.type="lowpass"; lp.frequency.value=180; o.connect(lp).connect(g).connect(master); o.start(); });
-    const lfo=ac.createOscillator(), lg=ac.createGain(); lfo.frequency.value=.15; lg.gain.value=20; lfo.connect(lg);
-  },
-  thump(v){ if(!this.ac) return; const ac=this.ac,o=ac.createOscillator(),g=ac.createGain(); o.frequency.setValueAtTime(70,ac.currentTime); o.frequency.exponentialRampToValueAtTime(30,ac.currentTime+.15);
-    g.gain.setValueAtTime(v,ac.currentTime); g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.2); o.connect(g).connect(this.master); o.start(); o.stop(ac.currentTime+.25); },
-  noise(dur,vol,freq){ if(!this.ac) return; const ac=this.ac, b=ac.createBuffer(1,ac.sampleRate*dur,ac.sampleRate), d=b.getChannelData(0);
-    for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*(1-i/d.length); const s=ac.createBufferSource(); s.buffer=b;
-    const f=ac.createBiquadFilter(); f.type="bandpass"; f.frequency.value=freq; const g=ac.createGain(); g.gain.value=vol; s.connect(f).connect(g).connect(this.master); s.start(); },
-  scream(){ if(!this.ac) return; const ac=this.ac; [880,1320,1760].forEach(f=>{ const o=ac.createOscillator(),g=ac.createGain(); o.type="sawtooth"; o.frequency.setValueAtTime(f,ac.currentTime);
-    o.frequency.exponentialRampToValueAtTime(f*.4,ac.currentTime+1.2); g.gain.setValueAtTime(.25,ac.currentTime); g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+1.3); o.connect(g).connect(this.master); o.start(); o.stop(ac.currentTime+1.4); });
-    this.noise(1.2,.6,1500); }
+/* ================= Audio (synthesised) ================= */
+const Audio_={ac:null,
+  start(){if(this.ac)return;const ac=this.ac=new(window.AudioContext||window.webkitAudioContext)();const m=this.master=ac.createGain();m.gain.value=.55;m.connect(ac.destination);
+    [55,55.7,82.4].forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain();o.type=i==2?"sine":"sawtooth";o.frequency.value=f;g.gain.value=i==2?.05:.035;
+      const lp=ac.createBiquadFilter();lp.type="lowpass";lp.frequency.value=180;o.connect(lp).connect(g).connect(m);o.start();});
+    const o=ac.createOscillator();o.type="sawtooth";o.frequency.value=46;const lp=ac.createBiquadFilter();lp.type="lowpass";lp.frequency.value=140;
+    this.pg=ac.createGain();this.pg.gain.value=0;this.pp=ac.createStereoPanner?ac.createStereoPanner():null;
+    o.connect(lp).connect(this.pg);if(this.pp){this.pg.connect(this.pp).connect(m);}else this.pg.connect(m);o.start();},
+  pres(v,pan){if(!this.ac)return;this.pg.gain.setTargetAtTime(v*.5,this.ac.currentTime,.1);if(this.pp)this.pp.pan.setTargetAtTime(pan,this.ac.currentTime,.1);},
+  thump(v){if(!this.ac)return;const ac=this.ac,o=ac.createOscillator(),g=ac.createGain();o.frequency.setValueAtTime(70,ac.currentTime);o.frequency.exponentialRampToValueAtTime(30,ac.currentTime+.15);
+    g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.2);o.connect(g).connect(this.master);o.start();o.stop(ac.currentTime+.25);},
+  noise(dur,vol,freq){if(!this.ac)return;const ac=this.ac,b=ac.createBuffer(1,ac.sampleRate*dur,ac.sampleRate),d=b.getChannelData(0);
+    for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(1-i/d.length);const s=ac.createBufferSource();s.buffer=b;
+    const f=ac.createBiquadFilter();f.type="bandpass";f.frequency.value=freq;const g=ac.createGain();g.gain.value=vol;s.connect(f).connect(g).connect(this.master);s.start();},
+  sweep(type,f0,f1,dur,vol){if(!this.ac)return;const ac=this.ac,o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f0,ac.currentTime);o.frequency.exponentialRampToValueAtTime(f1,ac.currentTime+dur);
+    g.gain.setValueAtTime(vol,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+dur);o.connect(g).connect(this.master);o.start();o.stop(ac.currentTime+dur+.05);},
+  scream(){[880,1320,1760,2200].forEach(f=>this.sweep("sawtooth",f,f*.35,1.6,.22));this.sweep("square",90,30,1.8,.5);this.noise(1.8,.7,1800);this.thump(1);},
+  roar(){this.noise(.9,.5,220);this.sweep("sawtooth",160,38,.9,.3);},
+  bang(){this.noise(.4,.9,120);this.thump(.9);},
+  stinger(){this.noise(.5,.5,3200);this.sweep("square",1600,260,.35,.25);}
 };
 
-/* ---------- Helpers ---------- */
-const hudKeys=document.getElementById("keys"), batBar=document.querySelector("#bat>i"), msgEl=document.getElementById("msg");
-function showMsg(s){ msgEl.textContent=s; msgEl.style.opacity=1; clearTimeout(msgTimer); msgTimer=setTimeout(()=>msgEl.style.opacity=0,3500); }
-function lineClear(x1,y1,x2,y2){ const d=Math.hypot(x2-x1,y2-y1), n=Math.ceil(d/8); for(let i=1;i<n;i++){ if(solid(x1+(x2-x1)*i/n,y1+(y2-y1)*i/n)) return false; } return true; }
-function move(o,dx,dy){ const r=o.r||8; if(!solid(o.x+dx+Math.sign(dx)*r,o.y-r+2)&&!solid(o.x+dx+Math.sign(dx)*r,o.y+r-2)) o.x+=dx;
-  if(!solid(o.x-r+2,o.y+dy+Math.sign(dy)*r)&&!solid(o.x+r-2,o.y+dy+Math.sign(dy)*r)) o.y+=dy; }
-const lightRange=()=>CFG.flashlightRange*(battery<20?(.45+.3*Math.random()):1)*(battery<=0?0:1);
-const HALF=.55;
-function inBeam(x,y){ if(!lightOn||battery<=0) return false; const dx=x-player.x, dy=y-player.y, d=Math.hypot(dx,dy); if(d>CFG.flashlightRange*.9) return false;
-  let a=Math.atan2(dy,dx)-aim; a=Math.atan2(Math.sin(a),Math.cos(a)); return Math.abs(a)<HALF*1.05 && lineClear(player.x,player.y,x,y); }
+/* ================= Gameplay ================= */
+const fwdH=()=>[Math.sin(player.yaw),-Math.cos(player.yaw)];
+function seenBy(mx,mz,range){const dx=mx-player.x,dz=mz-player.z,d=Math.hypot(dx,dz)||1,f=fwdH(),dt=(dx*f[0]+dz*f[1])/d;
+  if(!lineClear(player.x,player.z,mx,mz))return false;if(d<3.5&&dt>.35)return true;return lightOn&&battery>0&&blackout<=0&&d<range&&dt>.88;}
+function chase(m,tx,tz,sp,dt){m.repath-=dt;if(m.repath<=0){m.repath=.3;m.path=bfs([cellOf(m.x),cellOf(m.z)],[cellOf(tx),cellOf(tz)]);}
+  const nx=m.path[1]?ctr(m.path[1][0]):tx,nz=m.path[1]?ctr(m.path[1][1]):tz,dx=nx-m.x,dz=nz-m.z,d=Math.hypot(dx,dz)||1;
+  moveC(m,dx/d*sp*dt,dz/d*sp*dt,.3);return Math.atan2(dx,dz);}
+function pickPatrol(m){const free=[];for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++)if(!grid[y][x])free.push([x,y]);m.pt=free[Math.floor(Math.random()*free.length)];}
 
-/* ---------- Update ---------- */
-let beatT=0;
 function update(dt){
   t+=dt;
-  // movement
-  let ix=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0), iy=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);
-  const l=Math.hypot(ix,iy)||1; const sp=135; move(player,ix/l*sp*dt,iy/l*sp*dt);
-  aim=Math.atan2(mouse.y-H/2,mouse.x-W/2);
-  if(ix||iy){ player.step+=dt; if(player.step>.42){ player.step=0; Audio_.noise(.08,.05,300);} }
-  // battery
-  if(lightOn){ battery=Math.max(0,battery-CFG.batteryDrainPerSec*dt); if(battery<=0) lightOn=false; }
+  // look + move
+  if(keys.arrowleft)player.yaw-=1.8*dt;if(keys.arrowright)player.yaw+=1.8*dt;
+  const f=fwdH(),r=[Math.cos(player.yaw),Math.sin(player.yaw)];
+  const ix=(keys.d?1:0)-(keys.a?1:0),iz=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0);
+  player.moving=!!(ix||iz);player.sprint=!!keys.shift&&player.moving;
+  const sp=player.sprint?4.4:2.6,l=Math.hypot(ix,iz)||1;
+  moveC(player,(f[0]*iz+r[0]*ix)/l*sp*dt,(f[1]*iz+r[1]*ix)/l*sp*dt,player.r);
+  if(player.moving){bobT+=dt*(player.sprint?1.5:1);if(Math.sin(bobT*9)<-.97&&!player._st){player._st=1;Audio_.noise(.09,player.sprint?.12:.05,260);}else if(Math.sin(bobT*9)>0)player._st=0;}
+  // battery & light state
+  if(lightOn){battery=Math.max(0,battery-CFG.batteryDrainPerSec*dt);if(battery<=0){lightOn=false;showMsg("The light dies.");Audio_.stinger();}}
+  blackout=Math.max(0,blackout-dt);flickerT=Math.max(0,flickerT-dt);
   // items
-  for(const it of items){ if(it.got) continue; const p=center(it.c); if(Math.hypot(p.x-player.x,p.y-player.y)<22){ it.got=true;
-    if(it.type==="key"){ keysGot++; Audio_.noise(.4,.2,2500); showMsg(keysGot>=CFG.keys?"The door is open. RUN.":`Key ${keysGot}/${CFG.keys}. It's getting faster.`); }
-    else { battery=Math.min(100,battery+45); Audio_.noise(.2,.12,900); showMsg("Battery restored."); } } }
-  // exit
-  const ep=center(exitCell); if(keysGot>=CFG.keys&&Math.hypot(ep.x-player.x,ep.y-player.y)<26) return end(true);
-  // stalker: freezes in the light
-  const seen=inBeam(stalker.x,stalker.y); stalker.frozen=seen;
-  if(seen&&!lastSeenFlag){ Audio_.noise(.3,.15,4000); flash=.25; } lastSeenFlag=seen;
-  const dist=Math.hypot(stalker.x-player.x,stalker.y-player.y);
-  if(!seen){
-    stalker.repath-=dt; if(stalker.repath<=0){ stalker.repath=.35; stalker.path=bfs([Math.floor(stalker.x/T),Math.floor(stalker.y/T)],[Math.floor(player.x/T),Math.floor(player.y/T)]); }
-    const target=stalker.path[1]?center(stalker.path[1]):player; const dx=target.x-stalker.x, dy=target.y-stalker.y, d=Math.hypot(dx,dy)||1;
-    const v=CFG.stalkerSpeed+CFG.stalkerSpeedPerKey*keysGot; stalker.x+=dx/d*v*dt; stalker.y+=dy/d*v*dt;
-  }
-  if(dist<22) return end(false);
-  // heartbeat by proximity
-  const fear=Math.max(0,1-dist/320); beatT-=dt; if(beatT<=0){ beatT=.9-.55*fear; if(fear>.05){ Audio_.thump(.15+.5*fear); setTimeout(()=>Audio_.thump(.1+.35*fear),160);} }
-  if(fear>.6 && Math.random()<dt*2) shake=Math.max(shake,4*fear);
-  shake*=Math.pow(.02,dt); flash=Math.max(0,flash-dt);
-  hudKeys.textContent=`KEYS ${keysGot}/${CFG.keys}`; batBar.style.width=battery+"%";
-  player.fear=fear;
+  for(const it of items){if(it.got)continue;if(Math.hypot(it.x-player.x,it.z-player.z)<1){it.got=true;
+    if(it.type==="key"){keysGot++;Audio_.noise(.4,.2,2500);showMsg(keysGot>=CFG.keys?"The door is open. RUN.":`Key ${keysGot}/${CFG.keys}. They are getting faster.`);}
+    else{battery=Math.min(100,battery+45);Audio_.noise(.2,.12,900);showMsg("Battery restored.");}}}
+  if(keysGot>=CFG.keys&&Math.hypot(ctr(exitCell[0])-player.x,ctr(exitCell[1])-player.z)<1.6)return end(true);
+  // monsters
+  let dmin=99,nearest=null;
+  for(const m of mons){m.t+=dt;const px=player.x,pz=player.z,d=Math.hypot(m.x-px,m.z-pz),extra=CFG.speedPerKey*keysGot;
+    if(m.type==="weeper"){const was=m.frozen;m.frozen=seenBy(m.x,m.z,CFG.flashlightRange);
+      if(m.frozen&&!was)Audio_.noise(.25,.14,4200);
+      m.yaw=Math.atan2(px-m.x,pz-m.z);if(!m.frozen)chase(m,px,pz,CFG.weeperSpeed+extra,dt);}
+    else if(m.type==="hunter"){const los=lineClear(m.x,m.z,px,pz);
+      if(m.mode==="patrol"){if((los&&d<12)||(player.sprint&&d<16)||d<4){m.mode="chase";m.lost=0;Audio_.roar();shake=Math.max(shake,.12);showMsg("It heard you.",2000);}
+        else{if(!m.pt||Math.hypot(ctr(m.pt[0])-m.x,ctr(m.pt[1])-m.z)<.5)pickPatrol(m);m.yaw=chase(m,ctr(m.pt[0]),ctr(m.pt[1]),1.4,dt);}}
+      else{m.lost=los?0:m.lost+dt;if(m.lost>6||d>26){m.mode="patrol";m.pt=null;}else m.yaw=chase(m,px,pz,CFG.hunterSpeed+extra,dt);}}
+    else{ // lurker advances only while your light is off
+      const dark=!(lightOn&&battery>0&&blackout<=0);m.frozen=!dark;m.yaw=Math.atan2(px-m.x,pz-m.z);if(dark)chase(m,px,pz,CFG.lurkerSpeed+extra*.5,dt);}
+    if(d<dmin){dmin=d;nearest=m;}
+    if(d<.9&&state==="play")return startScare(m);}
+  // fear, heartbeat, presence
+  fear=Math.max(0,1-dmin/14);beatT-=dt;if(beatT<=0){beatT=.9-.55*fear;if(fear>.05){Audio_.thump(.15+.5*fear);setTimeout(()=>Audio_.thump(.1+.35*fear),160);}}
+  if(nearest){const dx=nearest.x-player.x,dz=nearest.z-player.z,fl=fwdH();Audio_.pres(Math.max(0,1-dmin/16),Math.max(-1,Math.min(1,(dx*r[0]+dz*r[1])/(dmin||1))));}
+  if(fear>.55&&Math.random()<dt*2)shake=Math.max(shake,.03*fear);
+  // scripted scares
+  eventT-=dt;if(eventT<=0){eventT=CFG.eventEverySec*(.7+Math.random()*.6);const e=Math.floor(Math.random()*3);
+    if(e===0){blackout=1.6;Audio_.bang();showMsg("...",1500);}
+    else if(e===1){const f2=fwdH();let ax=player.x+f2[0]*5,az=player.z+f2[1]*5;if(!solid(ax,az)&&lineClear(player.x,player.z,ax,az)){app={x:ax,z:az,yaw:Math.atan2(player.x-ax,player.z-az),k:1,t:.28,type:"weeper",frozen:true};Audio_.stinger();flickerT=.6;}else{blackout=1;Audio_.bang();}}
+    else{flickerT=1.4;Audio_.noise(1,.35,1400);Audio_.sweep("sawtooth",700,200,1,.08);showMsg("Something screamed. Far away.",2500);}}
+  if(app){app.t-=dt;if(app.t<=0)app=null;}
+  shake*=Math.pow(.02,dt);
+  document.getElementById("keys").textContent=`KEYS ${keysGot}/${CFG.keys}`;document.querySelector("#bat>i").style.width=battery+"%";
+  fearEl.style.opacity=Math.min(1,fear*.9);flashEl.style.opacity=0;
 }
 
-function end(win){
-  state="over"; const s=document.getElementById("screen"); s.style.display="flex";
-  if(!win){ Audio_.scream(); shake=30; flash=1; }
-  document.getElementById("title").textContent=win?"YOU ESCAPED":"IT FOUND YOU";
-  document.getElementById("title").style.color=win?"#cbb98a":"#a11";
-  document.getElementById("news").textContent=win?"...for now.":"You looked away. It never does.";
-  const b=document.getElementById("go"); b.textContent="AGAIN"; b.disabled=false;
+/* ---------- Jumpscare ---------- */
+function startScare(m){state="scare";scareT=0;scareM=m;Audio_.pres(0,0);Audio_.scream();document.exitPointerLock&&document.exitPointerLock();locked=false;}
+function angDiff(a,b){let d=b-a;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;return d;}
+function updateScare(dt){
+  scareT+=dt;const m=scareM;let dx=m.x-player.x,dz=m.z-player.z,d=Math.hypot(dx,dz)||1;
+  const ty=Math.atan2(dx,-dz);player.yaw+=angDiff(player.yaw,ty)*Math.min(1,dt*18);
+  const nd=Math.max(.75,d-9*dt);m.x=player.x+dx/d*nd;m.z=player.z+dz/d*nd;m.yaw=Math.atan2(player.x-m.x,player.z-m.z);
+  m.k=1+.55*Math.min(1,scareT/.5);const headY=(m.type==="lurker"?2.7:1.75)*m.k;
+  player.pitch+=(Math.atan2(headY-1.6,nd)-player.pitch)*Math.min(1,dt*18);
+  shake=.06+.04*Math.sin(scareT*60);
+  flashEl.style.background=scareT<.12?"#fff":"#b00";flashEl.style.opacity=scareT<.12?1:(Math.sin(scareT*45)>.1?.5:0);
+  fearEl.style.opacity=1;
+  if(scareT>2.7)end(false);
 }
+function end(win){state="over";btnMode="start";document.exitPointerLock&&document.exitPointerLock();locked=false;Audio_.pres(0,0);
+  flashEl.style.opacity=0;fearEl.style.opacity=0;
+  const s=document.getElementById("screen");s.style.display="flex";title(win?"YOU ESCAPED":"IT FOUND YOU",win?"#cbb98a":"#a11");
+  document.getElementById("news").textContent=win?"...for now.":"You looked away. It never does.";const b=document.getElementById("go");b.textContent="AGAIN";b.disabled=false;}
 
-/* ---------- Render ---------- */
-function draw(){
-  ctx.fillStyle="#000"; ctx.fillRect(0,0,W,H);
-  if(!grid) return;
-  const cx=W/2-player.x+(Math.random()-.5)*shake, cy=H/2-player.y+(Math.random()-.5)*shake;
-  ctx.save(); ctx.translate(cx,cy);
-  const x0=Math.max(0,Math.floor((player.x-W/2)/T)), x1=Math.min(N-1,Math.ceil((player.x+W/2)/T));
-  const y0=Math.max(0,Math.floor((player.y-H/2)/T)), y1=Math.min(N-1,Math.ceil((player.y+H/2)/T));
-  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
-    if(grid[y][x]){ ctx.fillStyle="#2a2622"; ctx.fillRect(x*T,y*T,T,T); ctx.fillStyle="#3a342d"; ctx.fillRect(x*T+3,y*T+3,T-6,T-6); }
-    else { ctx.fillStyle=(x+y)%2?"#171411":"#1b1713"; ctx.fillRect(x*T,y*T,T,T); }
-  }
-  // exit
-  const e=center(exitCell), open=keysGot>=CFG.keys; ctx.fillStyle=open?"#e8e0c8":"#5a1010"; ctx.fillRect(e.x-16,e.y-16,32,32);
-  ctx.fillStyle="#000"; ctx.fillRect(e.x-10,e.y-10,20,20);
+/* ================= Rendering ================= */
+function drawMonster(m,sc){
+  const P=(...a)=>part(m,...a),bob=Math.sin(m.t*(m.frozen?0:6))*.03;
+  if(m.type==="weeper"){const pale=[.42,.4,.36];
+    P(0,.85+bob,0,.5,1.45,.3,[.36,.34,.31]);P(0,1.75+bob,0,.34,.4,.34,pale);
+    if(!sc){ // hands over its face while you watch; reaching while you don't
+      if(m.frozen){P(-.1,1.75,.24,.12,.55,.1,pale);P(.1,1.75,.24,.12,.55,.1,pale);}
+      else{P(-.3,1.35,.45,.1,.1,.9,pale);P(.3,1.35,.45,.1,.1,.9,pale);}}
+    else{P(-.38,1.05,0,.1,1.1,.1,pale);P(.38,1.05,0,.1,1.1,.1,pale);
+      P(-.09,1.8,.18,.1,.12,.02,[0,0,0]);P(.09,1.8,.18,.1,.12,.02,[0,0,0]);P(0,1.62,.18,.22,.2,.02,[0,0,0]);
+      for(let i=-2;i<=2;i++){P(i*.04,1.7,.19,.025,.05,.02,[1,1,.95],1.6);P(i*.04,1.54,.19,.025,.05,.02,[1,1,.95],1.6);}}}
+  else if(m.type==="hunter"){const dk=[.1,.035,.035];
+    P(0,1.05+bob,0,.62,.95,.42,dk);P(0,1.8+bob,.1,.42,.42,.42,[.13,.06,.06]);
+    P(-.1,1.86+bob,.32,.1,.07,.02,[1,.1,.1],3.5);P(.1,1.86+bob,.32,.1,.07,.02,[1,.1,.1],3.5);
+    P(0,1.68+bob,.32,.26,.1+(sc?.12:0),.02,[0,0,0]);for(let i=-3;i<=3;i++)P(i*.035,1.72+bob,.33,.02,.06,.02,[1,1,.9],1.6);
+    P(-.5,.55,.15,.12,1.4,.12,dk);P(.5,.55,.15,.12,1.4,.12,dk);P(-.18,.3,0,.2,.6,.2,dk);P(.18,.3,0,.2,.6,.2,dk);}
+  else{ // lurker: tall, black, only its eyes glow
+    P(0,1.4,0,.26,2.5,.2,[.01,.01,.01]);P(0,2.75,0,.22,.34,.22,[0,0,0]);
+    P(-.2,1.3,.08,.05,1.9,.05,[0,0,0]);P(.2,1.3,.08,.05,1.9,.05,[0,0,0]);
+    P(-.06,2.78,.12,.06,.035,.02,[.9,.95,1],5);P(.06,2.78,.12,.06,.035,.02,[.9,.95,1],5);
+    if(sc){P(0,2.62,.12,.16,.12,.02,[0,0,0]);for(let i=-3;i<=3;i++)P(i*.025,2.66,.13,.015,.05,.02,[1,1,.95],2);}}
+}
+function render(){
+  const dpr=Math.min(devicePixelRatio||1,1.5),w=Math.floor(innerWidth*dpr),h=Math.floor(innerHeight*dpr);
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}
+  gl.viewport(0,0,w,h);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  if(!grid)return;
+  const sc=state==="scare";
+  const sh=(Math.random()-.5)*shake;
+  const eye=[player.x+sh,1.6+Math.sin(bobT*9)*.035*(player.moving?1:0)+(Math.random()-.5)*shake,player.z+sh];
+  const cp=Math.cos(player.pitch),fw=[Math.sin(player.yaw)*cp,Math.sin(player.pitch),-Math.cos(player.yaw)*cp];
+  const fov=sc?1.2-.45*Math.min(1,scareT/.4):1.2;
+  const VP=mul(persp(fov,w/h,.05,90),lookAt(eye,[eye[0]+fw[0],eye[1]+fw[1],eye[2]+fw[2]],[0,1,0]));
+  gl.uniformMatrix4fv(U.uVP,false,VP);gl.uniform3fv(U.uCam,eye);gl.uniform3fv(U.uDir,fw);
+  let lit=lightOn&&battery>0&&blackout<=0?1:0,fl=battery<25?(.35+.65*Math.random()):1;
+  if(flickerT>0)lit=Math.random()<.5?lit:0;
+  if(sc){lit=1;fl=Math.sin(scareT*50)>0?1.4:.4;}
+  gl.uniform1f(U.uLight,lit);gl.uniform1f(U.uFlick,fl);gl.uniform1f(U.uRange,sc?40:CFG.flashlightRange);
+  // world
+  bindBuf(worldBuf);gl.uniformMatrix4fv(U.uModel,false,ID);gl.uniform1f(U.uMat,0);gl.uniform3fv(U.uColor,[1,1,1]);gl.uniform1f(U.uEmis,0);gl.drawArrays(gl.TRIANGLES,0,worldCount);
+  bindBuf(cubeBuf);
+  // door
+  const ex=ctr(exitCell[0]),ez=ctr(exitCell[1]),open=keysGot>=CFG.keys;
+  box(ex-1.1,1.3,ez,.3,2.6,.3,0,[.25,.22,.2],0);box(ex+1.1,1.3,ez,.3,2.6,.3,0,[.25,.22,.2],0);box(ex,2.65,ez,2.5,.3,.3,0,[.25,.22,.2],0);
+  box(ex,1.2,ez,2,2.4,.08,0,open?[.8,1,.85]:[.6,.04,.04],open?1.6+.4*Math.sin(t*6):.9);
   // items
-  for(const it of items){ if(it.got) continue; const p=center(it.c), pul=1+.15*Math.sin(t*4);
-    if(it.type==="key"){ ctx.fillStyle="#e7c25a"; ctx.beginPath(); ctx.arc(p.x,p.y-3,6*pul,0,7); ctx.fill(); ctx.fillRect(p.x-2,p.y,4,12); ctx.fillRect(p.x,p.y+6,6,3); }
-    else { ctx.fillStyle="#4fbf6a"; ctx.fillRect(p.x-5,p.y-8,10,16); ctx.fillStyle="#cde"; ctx.fillRect(p.x-3,p.y-11,6,3); } }
-  // stalker (pale figure)
-  const sd=Math.hypot(stalker.x-player.x,stalker.y-player.y);
-  ctx.save(); ctx.translate(stalker.x,stalker.y); ctx.fillStyle="#d8d2c4";
-  ctx.beginPath(); ctx.ellipse(0,0,10,15,0,0,7); ctx.fill(); ctx.fillStyle="#000"; ctx.fillRect(-5,-6,3,5); ctx.fillRect(2,-6,3,5); ctx.fillRect(-3,4,6,6); ctx.restore();
-  // player
-  ctx.fillStyle="#8a9aa8"; ctx.beginPath(); ctx.arc(player.x,player.y,player.r,0,7); ctx.fill();
-  ctx.strokeStyle="#cdd"; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(player.x,player.y); ctx.lineTo(player.x+Math.cos(aim)*16,player.y+Math.sin(aim)*16); ctx.stroke();
-  ctx.restore();
-  // darkness
-  dctx.globalCompositeOperation="source-over"; dctx.fillStyle="rgba(0,0,0,.985)"; dctx.fillRect(0,0,W,H);
-  dctx.globalCompositeOperation="destination-out"; dctx.save(); dctx.translate(cx,cy);
-  let g=dctx.createRadialGradient(player.x,player.y,0,player.x,player.y,70); g.addColorStop(0,"rgba(0,0,0,.9)"); g.addColorStop(1,"rgba(0,0,0,0)"); dctx.fillStyle=g; dctx.beginPath(); dctx.arc(player.x,player.y,70,0,7); dctx.fill();
-  if(lightOn&&battery>0){ const R=lightRange(); g=dctx.createRadialGradient(player.x,player.y,10,player.x,player.y,R); g.addColorStop(0,"rgba(0,0,0,1)"); g.addColorStop(.7,"rgba(0,0,0,.75)"); g.addColorStop(1,"rgba(0,0,0,0)");
-    dctx.fillStyle=g; dctx.beginPath(); dctx.moveTo(player.x,player.y); dctx.arc(player.x,player.y,R,aim-HALF,aim+HALF); dctx.closePath(); dctx.fill(); }
-  dctx.restore(); ctx.drawImage(dark,0,0);
-  // vignette + fear tint
-  const f=player.fear||0; const v=ctx.createRadialGradient(W/2,H/2,H*.25,W/2,H/2,H*.85); v.addColorStop(0,"rgba(0,0,0,0)"); v.addColorStop(1,`rgba(${Math.floor(60*f)},0,0,${.75+.2*f})`);
-  ctx.fillStyle=v; ctx.fillRect(0,0,W,H);
-  if(flash>0){ ctx.fillStyle=`rgba(255,${state==="over"?0:255},${state==="over"?0:255},${Math.min(1,flash)*.5})`; ctx.fillRect(0,0,W,H); }
-  // film grain
-  ctx.fillStyle="rgba(255,255,255,.03)"; for(let i=0;i<60;i++) ctx.fillRect(Math.random()*W,Math.random()*H,2,2);
+  for(const it of items){if(it.got)continue;const yy=1+.12*Math.sin(t*3+it.x);
+    if(it.type==="key"){box(it.x,yy,it.z,.45,.1,.1,t*2,[1,.8,.3],1.6);box(it.x+Math.cos(t*2)*.28,yy,it.z-Math.sin(t*2)*.28,.22,.22,.1,t*2,[1,.8,.3],1.6);}
+    else{box(it.x,yy,it.z,.2,.32,.2,t,[.3,.9,.4],1.2);box(it.x,yy+.2,it.z,.1,.06,.1,t,[.8,.9,.9],1);}}
+  for(const m of mons)drawMonster(m,sc&&m===scareM);
+  if(app)drawMonster(app,false);
 }
 
 let last=performance.now();
-function loop(now){ const dt=Math.min(.05,(now-last)/1000); last=now; if(state==="play") update(dt); draw(); requestAnimationFrame(loop); }
+function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(state==="play")update(dt);else if(state==="scare")updateScare(dt);
+  render();requestAnimationFrame(loop);}
 
-/* ---------- Boot ---------- */
+/* ================= Boot ================= */
 (async function(){
-  const {data,src}=await loadData(); CFG={...DEFAULTS,...data};
-  document.getElementById("title").textContent=CFG.title;
-  document.getElementById("news").textContent=CFG.news||"";
-  document.getElementById("sync").textContent=`Data: ${src} · v${CFG.version}`;
-  document.getElementById("ver").textContent="v"+CFG.version;
-  const b=document.getElementById("go"); b.disabled=false;
-  b.onclick=()=>{ document.getElementById("screen").style.display="none"; newGame(); };
+  if(!gl){document.getElementById("news").textContent="This game needs WebGL, which your browser has disabled.";return;}
+  const {data,src}=await loadData();CFG={...DEFAULTS,...data};
+  title(CFG.title,"#a11");document.getElementById("news").textContent=CFG.news||"";
+  document.getElementById("sync").textContent=`Data: ${src} · v${CFG.version}`;document.getElementById("ver").textContent="v"+CFG.version;
+  const b=document.getElementById("go");b.disabled=false;
+  b.onclick=()=>{document.getElementById("screen").style.display="none";
+    if(btnMode==="resume"){state="play";}else newGame();tryLock();};
 })();
 requestAnimationFrame(loop);
 </script>
