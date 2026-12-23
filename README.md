@@ -6,7 +6,7 @@ Controls: WASD/arrows to move, mouse to aim the flashlight, F toggles the light.
 
 ## How the repo is used
 
-- **Hosting / rendering:** GitHub Pages serves `index.html` (workflow: `.github/workflows/pages.yml`).
+- **Hosting / rendering:** Render serves the game as a static site, built from this repo via `render.yaml` and redeployed on every push to `main`.
 - **Live data:** on load the game calls the GitHub API (`/releases/latest`) and reads the JSON block in the latest Release's notes (difficulty, news, messages, version). If that fails it falls back to `data/game-data.json`.
 - **Releases:** edit `data/game-data.json`, commit, then push to `main`:
 
@@ -15,4 +15,4 @@ Controls: WASD/arrows to move, mouse to aim the flashlight, F toggles the light.
   git commit -am "Release 1.1.0" && git push origin main
   ```
 
-  `.github/workflows/release.yml` creates the Release, embeds the data, attaches a zip, and Pages redeploys. Players get the new data on their next page load, no game rebuild required.
+  `.github/workflows/release.yml` creates the Release, embeds the data, attaches a zip, and Render redeploys on the push. Players get the new data on their next page load, no game rebuild required.

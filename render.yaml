@@ -1,0 +1,15 @@
+# Render Blueprint: static site deployed from this repo on every push to main.
+services:
+  - type: web
+    name: hollow-hall
+    runtime: static
+    buildCommand: mkdir -p dist && cp index.html dist/ && cp -r data dist/data
+    staticPublishPath: dist
+    autoDeployTrigger: commit
+    headers:
+      - path: /data/*
+        name: Cache-Control
+        value: no-cache
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache
