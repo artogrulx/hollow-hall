@@ -1,10 +1,13 @@
 name: Create Release
 
-# Push a tag like v1.1.0 -> a GitHub Release is created whose notes embed
-# data/game-data.json. The live game fetches that release at runtime.
+# Bump "version" in data/game-data.json and push to main -> a GitHub Release
+# (tag v<version>) is created whose notes embed the data. The live game
+# fetches that release at runtime. Can also be run manually.
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: ["data/game-data.json"]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -16,10 +19,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build release notes (embeds live game data)
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          jq --arg v "$VERSION" '.version = $v' data/game-data.json > /tmp/data.json
+          VERSION="$(jq -r .version data/game-data.json)"
+          TAG="v$VERSION"; echo "TAG=$TAG" >> "$GITHUB_ENV"
+          cp data/game-data.json /tmp/data.json
           {
-            echo "## Hollow Hall ${GITHUB_REF_NAME}"
+            echo "## Hollow Hall ${TAG}"
             echo
             echo "Game data served live to players (do not remove this block):"
             echo
@@ -28,10 +32,11 @@ jobs:
             echo '```'
           } > notes.md
           mkdir dist && cp index.html dist/ && cp /tmp/data.json dist/game-data.json
-          (cd dist && zip -r ../hollow-hall-${GITHUB_REF_NAME}.zip .)
+          (cd dist && zip -r ../hollow-hall-${TAG}.zip .)
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "hollow-hall-${GITHUB_REF_NAME}.zip" \
-            --title "Hollow Hall ${GITHUB_REF_NAME}" --notes-file notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "$TAG already exists; bump version to release"; exit 0; fi
+          gh release create "$TAG" --target "$GITHUB_SHA" "hollow-hall-${TAG}.zip" \
+            --title "Hollow Hall ${TAG}" --notes-file notes.md

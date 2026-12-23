@@ -8,10 +8,11 @@ Controls: WASD/arrows to move, mouse to aim the flashlight, F toggles the light.
 
 - **Hosting / rendering:** GitHub Pages serves `index.html` (workflow: `.github/workflows/pages.yml`).
 - **Live data:** on load the game calls the GitHub API (`/releases/latest`) and reads the JSON block in the latest Release's notes (difficulty, news, messages, version). If that fails it falls back to `data/game-data.json`.
-- **Releases:** edit `data/game-data.json`, commit, then tag:
+- **Releases:** edit `data/game-data.json`, commit, then push to `main`:
 
   ```bash
-  git tag v1.1.0 && git push origin v1.1.0
+  # bump "version" in data/game-data.json, then:
+  git commit -am "Release 1.1.0" && git push origin main
   ```
 
   `.github/workflows/release.yml` creates the Release, embeds the data, attaches a zip, and Pages redeploys. Players get the new data on their next page load, no game rebuild required.
