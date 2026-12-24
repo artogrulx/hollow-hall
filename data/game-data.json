@@ -1,7 +1,7 @@
 {
-  "version": "4.4.0",
+  "version": "5.0.0",
   "title": "HOLLOW HALL",
-  "news": "Your light no longer shows everything. Shadows move when you do.",
+  "news": "You are not alone in here anymore. Frozen things cannot hurt you. The rest can.",
   "mazeSize": 14,
   "keys": 6,
   "batteries": 12,

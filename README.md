@@ -15,6 +15,8 @@ A single-file, first-person 3D horror game in pure WebGL (no libraries, no asset
 - Download buttons on the start screen: "Download vX (.zip)" always links to the newest release, and "Save offline copy (.html)" saves a single file that plays without the server.
 - Real-time flashlight shadows (shadow mapping): props, beams and monsters block the beam and cast moving shadows. High uses a 1024 map, Medium 512, Low turns shadows off.
 - Every release now also attaches the standalone game as `hollow-hall-vX.Y.Z.html` next to the zip.
+- Co-op multiplayer (up to 4, peer-to-peer over WebRTC, no game server): on the start screen open MULTIPLAYER, one player picks "Host a game" and sends the invite code, friends pick "Join a game", paste it and send the reply code back, then the host presses ENTER. Everyone shares the maze, keys and monsters; monsters hunt whoever is closest; caught players spectate; the team wins if anyone escapes. Uses a public STUN server (stun.l.google.com) to find a path between players; very strict networks may not connect.
+- Frozen monsters (a Weeper you are watching, a Crawler between bursts, a Lurker while your light is on) are harmless and solid: you bump into them instead of dying.
 - Graphics: High/Medium/Low presets plus automatic resolution scaling that drops pixels when the frame rate sags and restores them when it recovers.
 - Difficulty: Easy / Normal / Nightmare (monster speed, hearing, battery drain, scare frequency). Your best escape time is saved on this device.
 - Atmosphere: cave reverb on all one-shot sounds, random drips, creaks and whispers, and a faint chime that quickens as you near a key.
