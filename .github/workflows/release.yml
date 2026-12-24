@@ -17,13 +17,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build release notes (embeds live game data)
+        with:
+          fetch-depth: 0
+      - name: Build release notes (changelog + live game data)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="$(jq -r .version data/game-data.json)"
           TAG="v$VERSION"; echo "TAG=$TAG" >> "$GITHUB_ENV"
           cp data/game-data.json /tmp/data.json
           {
             echo "## Hollow Hall ${TAG}"
+            echo
+            echo "### What's new"
+            PREV="$(gh release list --limit 1 --json tagName -q '.[0].tagName' 2>/dev/null || true)"
+            if [ -n "$PREV" ] && git rev-parse -q --verify "refs/tags/$PREV" >/dev/null; then LOG="$(git log --no-merges --pretty='- %s' "$PREV..HEAD" | head -8)"; else LOG=""; fi
+            [ -z "$LOG" ] && LOG="$(git log --no-merges --pretty='- %s' -n 5)"
+            echo "$LOG"
             echo
             echo "Game data served live to players (do not remove this block):"
             echo

@@ -1,7 +1,7 @@
 {
-  "version": "4.1.0",
+  "version": "4.2.0",
   "title": "HOLLOW HALL",
-  "news": "Choose your difficulty. Something is already listening.",
+  "news": "The hall is watching the wire. Every update arrives while you wait.",
   "mazeSize": 14,
   "keys": 6,
   "batteries": 12,

@@ -28,6 +28,20 @@
   #sync{font-size:12px;opacity:.6;margin-top:12px}
   #news{color:#c9a24a;font-style:italic}
   #surStat{font-size:11px;opacity:.75}
+  #live{width:min(640px,92vw);margin:8px 0;padding:8px 12px;border:1px solid #4a1414;background:rgba(40,0,0,.35);text-align:left;font-size:12px;line-height:1.45}
+  #liveHead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  #liveHead button{font-size:11px!important;padding:2px 8px;margin-left:auto}
+  #liveDot{width:9px;height:9px;border-radius:50%;background:#777;flex:none}
+  #liveDot.ok{background:#3c3;box-shadow:0 0 8px #3c3;animation:pulse 2s infinite}
+  #liveDot.off{background:#c80}
+  #liveAgo{opacity:.65}
+  #liveFlash{color:#7d7;min-height:1em;transition:opacity .6s}
+  #liveLog{margin:4px 0 2px;padding-left:18px}
+  #liveLog li{margin:1px 0}
+  #liveRecent{opacity:.65;font-size:11px;margin-top:4px}
+  #upd{width:min(640px,92vw);margin:6px 0;padding:8px 12px;border:1px solid #cb3;background:rgba(80,60,0,.4);color:#fd6;font-size:13px}
+  #upd button{margin-left:8px;font-size:12px!important;padding:3px 10px;color:#fd6!important;border-color:#cb3!important}
+  @keyframes pulse{50%{opacity:.4}}
   .tb{position:fixed;bottom:24px;width:78px;height:78px;border:2px solid rgba(200,190,170,.4);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;color:#cbb98a;background:rgba(0,0,0,.35)}
   @keyframes flick{0%,92%,100%{opacity:1}93%{opacity:.3}95%{opacity:.9}97%{opacity:.2}}
 </style>
@@ -50,6 +64,9 @@
   <p>Keyboard: WASD, mouse (click to lock), Shift run, Space hold breath, F light &nbsp;|&nbsp;
   Controller: sticks, R2 run, L2 hold breath, X/R1 light, Start pause &nbsp;|&nbsp; Touch: sticks + buttons.<br>
   Running and shouting get you killed. Headphones. In the dark.</p>
+  <div id="upd" style="display:none"></div>
+  <div id="live"><div id="liveHead"><span id="liveDot"></span><b id="liveTitle">Connecting to server&hellip;</b><span id="liveAgo"></span><button id="btnCheck" type="button">Check now</button></div>
+    <div id="liveFlash"></div><ul id="liveLog"></ul><div id="liveRecent"></div></div>
   <div id="opts">
     <label>Look sensitivity <input id="sens" type="range" min=".4" max="2.5" step=".1" value="1"></label>
     <label><input id="optRumble" type="checkbox" checked> Controller rumble</label>
@@ -79,14 +96,23 @@ function repoSlug(){
   if (m){ const p = location.pathname.split("/").filter(Boolean)[0]; if (p) return m[1]+"/"+p; }
   return REPO;
 }
+let relETag=null,lastRels=[],liveState="wait",lastCheck=0,pendingCFG=null;
+async function fetchReleases(){
+  try{const hd={Accept:"application/vnd.github+json"};if(relETag)hd["If-None-Match"]=relETag;
+    const r=await fetch(`https://api.github.com/repos/${repoSlug()}/releases?per_page=4`,{headers:hd,cache:"no-store"});
+    if(r.status===304)return {changed:false};
+    if(r.ok){relETag=r.headers.get("ETag");const arr=await r.json();return {changed:true,rels:arr.filter(x=>!x.draft)};}
+  }catch(e){console.warn("release fetch failed",e);}
+  return null;}
+function parseRel(rel){const body=rel.body||"",m=body.match(/```json\s*([\s\S]*?)```/);let data=null;try{if(m)data=JSON.parse(m[1]);}catch(e){}
+  const notes=body.replace(/```json[\s\S]*?```/,"").split("\n").map(x=>x.trim()).filter(x=>x.startsWith("- ")).map(x=>x.slice(2));
+  return {tag:rel.tag_name,date:rel.published_at||rel.created_at,data,notes};}
 async function loadData(){
-  try{
-    const r = await fetch(`https://api.github.com/repos/${repoSlug()}/releases/latest`,{headers:{Accept:"application/vnd.github+json"},cache:"no-store"});
-    if (r.ok){ const rel = await r.json(); const m = (rel.body||"").match(/```json\s*([\s\S]*?)```/);
-      if (m) return {data:JSON.parse(m[1]), src:"GitHub Release "+rel.tag_name}; }
-  }catch(e){ console.warn("release fetch failed",e); }
-  try{ const r = await fetch("data/game-data.json?"+Date.now(),{cache:"no-store"});
-    if (r.ok) return {data:await r.json(), src:"bundled data (offline fallback)"}; }catch(e){}
+  const r=await fetchReleases();
+  if(r&&r.rels){lastRels=r.rels.map(parseRel);lastCheck=Date.now();const top=lastRels.find(x=>x.data);if(top){liveState="ok";return {data:top.data,src:"GitHub Release "+top.tag};}}
+  liveState="off";
+  try{ const r2 = await fetch("data/game-data.json?"+Date.now(),{cache:"no-store"});
+    if (r2.ok) return {data:await r2.json(), src:"bundled data (offline fallback)"}; }catch(e){}
   return {data:{}, src:"built-in defaults"};
 }
 
@@ -440,6 +466,7 @@ function buildWorld(){const v=[],X=N*S,R=Math.random,rr=(a,b)=>a+R()*(b-a);lamps
   worldCount=v.length/10;gl.bindBuffer(gl.ARRAY_BUFFER,worldBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);}
 
 function newGame(){
+  if(pendingCFG){applyCFG(pendingCFG.data,pendingCFG.src);pendingCFG=null;}
   Audio_.start();Audio_.clearMons();
   genMaze(CFG.mazeSize);exitCell=[N-2,N-2];grid[N-2][N-2]=0;buildWorld();
   const pool=[];for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++)if(!grid[y][x])pool.push([x,y]);pool.sort(()=>Math.random()-.5);
@@ -756,6 +783,48 @@ function loop(now){const raw=now-last,dt=Math.min(.05,raw/1000);last=now;adaptSc
   render(now);requestAnimationFrame(loop);}
 
 /* ================= Boot ================= */
+function applyCFG(data,src){CFG={...DEFAULTS,...data};
+  if(state==="menu"){title(CFG.title,"#a11");$("news").textContent=CFG.news||"";}
+  $("sync").textContent=`Data: ${src} · v${CFG.version}`;$("ver").textContent="v"+CFG.version;}
+const ago=ts=>{const s=Math.max(0,(Date.now()-new Date(ts))/1000);if(s<60)return "just now";if(s<3600)return Math.floor(s/60)+" min ago";if(s<86400)return Math.floor(s/3600)+" h ago";return Math.floor(s/86400)+" d ago";};
+let flashTimer;function flashLive(msg){const f=$("liveFlash");f.textContent=msg;f.style.opacity=1;clearTimeout(flashTimer);flashTimer=setTimeout(()=>f.style.opacity=0,5000);}
+function renderLive(){
+  $("liveDot").className=liveState==="ok"?"ok":liveState==="off"?"off":"";
+  const top=lastRels.find(x=>x.data);
+  $("liveTitle").textContent=liveState==="ok"&&top?`LIVE · v${top.data.version||CFG.version}`:liveState==="off"?`OFFLINE · v${CFG.version} (bundled data)`:"Connecting to server…";
+  $("liveAgo").textContent=top?`published ${ago(top.date)} · checked ${lastCheck?ago(lastCheck):"never"}`:"";
+  const log=$("liveLog");log.textContent="";
+  const notes=top?top.notes.slice(0,6):[];for(const n of notes){const li=document.createElement("li");li.textContent=n.length>110?n.slice(0,107)+"…":n;log.appendChild(li);}
+  const older=lastRels.filter(x=>x!==top).slice(0,3).map(x=>`${x.tag} (${ago(x.date)})`);
+  $("liveRecent").textContent=older.length?"Earlier: "+older.join(" · "):"";}
+async function poll(manual){
+  const r=await fetchReleases();lastCheck=Date.now();
+  if(!r){liveState="off";renderLive();if(manual)flashLive("Could not reach the server (rate-limited or offline).");return;}
+  liveState="ok";
+  if(!r.changed){renderLive();if(manual)flashLive("You're up to date.");return;}
+  lastRels=r.rels.map(parseRel);const top=lastRels.find(x=>x.data);
+  if(top&&top.data.version!==CFG.version){
+    if(state==="play"||state==="scare"){pendingCFG={data:top.data,src:"GitHub Release "+top.tag};showMsg("Update v"+top.data.version+" arrives next run",4000);flashLive("v"+top.data.version+" will apply on your next run.");}
+    else{applyCFG(top.data,"GitHub Release "+top.tag);flashLive("Updated live to v"+top.data.version+".");}}
+  else if(manual)flashLive("You're up to date.");
+  renderLive();}
+let baseSig=null,needReload=false,reloadAt=0;
+async function codeSig(){try{const r=await fetch(location.pathname+"?_="+Date.now(),{method:"HEAD",cache:"no-store"});return r.headers.get("etag")||r.headers.get("last-modified")||r.headers.get("content-length");}catch(e){return null;}}
+async function checkCode(){const sg=await codeSig();if(!sg)return;if(baseSig===null){baseSig=sg;return;}if(sg!==baseSig)needReload=true;}
+function tickReload(){
+  const box=$("upd"),idle=(state==="menu"||state==="over")&&$("screen").style.display!=="none";
+  if(!needReload){box.style.display="none";return;}
+  box.style.display="block";
+  if(!idle){reloadAt=0;box.textContent="A new version of the game is live. It will load when you return to this screen.";return;}
+  if(!reloadAt)reloadAt=Date.now()+8000;const left=Math.max(0,Math.ceil((reloadAt-Date.now())/1000));
+  box.textContent=`A new version of the game is live. Reloading in ${left}s…`;
+  const bt=document.createElement("button");bt.type="button";bt.textContent="Reload now";bt.onclick=()=>location.reload();box.appendChild(bt);
+  if(left<=0)location.reload();}
+function startLive(){
+  $("btnCheck").onclick=()=>{$("liveFlash").textContent="Checking…";$("liveFlash").style.opacity=1;poll(true);};
+  codeSig().then(sg=>{if(sg)baseSig=sg;});
+  setInterval(()=>poll(false),120000);setInterval(checkCode,60000);setInterval(tickReload,1000);setInterval(renderLive,15000);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden){poll(false);checkCode();}});}
 (async function(){
   if(!gl){$("news").textContent="This game needs WebGL, which your browser has disabled.";return;}
   $("sens").value=SET.sens;$("optRumble").checked=SET.rumble;
@@ -780,9 +849,7 @@ function loop(now){const raw=now-last,dt=Math.min(.05,raw/1000);last=now;adaptSc
   window.refreshDevices=refreshDevices;
   $("btnDS").onclick=async()=>{$("dsStat").textContent=await DS.connect();if(DS.dev)DS.send([1,1,120],[1,1,120],[120,0,0]);};
   if(!navigator.hid)$("btnDS").title="Needs Chrome or Edge (WebHID)";
-  const {data,src}=await loadData();CFG={...DEFAULTS,...data};
-  title(CFG.title,"#a11");$("news").textContent=CFG.news||"";
-  $("sync").textContent=`Data: ${src} · v${CFG.version}`;$("ver").textContent="v"+CFG.version;
+  const {data,src}=await loadData();applyCFG(data,src);renderLive();startLive();
   const b=$("go");b.disabled=false;
   b.onclick=()=>{$("screen").style.display="none";if(btnMode==="resume")resume();else{newGame();tryLock();}};
 })();
