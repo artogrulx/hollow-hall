@@ -49,6 +49,13 @@
   #mpBox button{font-size:12px!important;padding:3px 10px;margin:2px 4px 2px 0;color:#8ab!important;border-color:#456!important}
   #mpBox p{margin:4px 0!important;font-size:12px!important}
   #mpStat{color:#7d7;margin-top:4px}
+  #chat{position:fixed;left:14px;bottom:14px;width:min(420px,70vw);z-index:30;font-size:13px;pointer-events:none;display:none}
+  #chatLog div{padding:2px 6px;margin-top:2px;background:rgba(0,0,0,.55);text-shadow:0 0 4px #000;transition:opacity 1.2s;word-wrap:break-word}
+  #chatLog div.old{opacity:0}
+  #chat.show #chatLog div.old{opacity:1}
+  #chatIn{display:none;width:100%;box-sizing:border-box;margin-top:4px;background:rgba(0,0,0,.8);color:#ddd;border:1px solid #888;font:inherit;padding:4px 6px;pointer-events:auto}
+  #chat.show #chatIn{display:block}
+  #chatHint{font-size:10px;opacity:.55;margin-top:3px}
   #upd{width:min(640px,92vw);margin:6px 0;padding:8px 12px;border:1px solid #cb3;background:rgba(80,60,0,.4);color:#fd6;font-size:13px}
   #upd button{margin-left:8px;font-size:12px!important;padding:3px 10px;color:#fd6!important;border-color:#cb3!important}
   @keyframes pulse{50%{opacity:.4}}
@@ -62,6 +69,7 @@
 <div id="hud"><div id="keys"></div>
   <div class="bar" id="bat"><i></i></div><div class="bar" id="sta"><i></i></div><div class="bar" id="brt"><i></i></div><div class="bar" id="mic" style="display:none"><i></i></div></div>
 <div id="msg"></div>
+<div id="chat"><div id="chatLog"></div><input id="chatIn" maxlength="120" autocomplete="off" placeholder="Type a message, Enter to send, Esc to cancel"><div id="chatHint">Press T or Enter to chat</div></div>
 <div id="ver"></div>
 <div id="screen">
   <h1 id="title">HOLLOW HALL</h1>
@@ -356,12 +364,14 @@ let msgTimer;function showMsg(s,ms){msgEl.textContent=s;msgEl.style.opacity=1;cl
 const $=id=>document.getElementById(id);
 
 /* ---------- Input: keyboard / mouse ---------- */
-addEventListener("keydown",e=>{const k=e.key.toLowerCase();keys[k]=true;if(k==="f"&&state==="play")toggleLight();if(k===" "||k==="tab")e.preventDefault();});
+addEventListener("keydown",e=>{const tg=e.target&&e.target.tagName;if(tg==="INPUT"||tg==="TEXTAREA"||tg==="SELECT")return;
+  if(MP.on&&(e.key==="Enter"||e.key.toLowerCase()==="t")&&(state==="play"||state==="spec"||state==="scare")){e.preventDefault();openChat();return;}
+  const k=e.key.toLowerCase();keys[k]=true;if(k==="f"&&state==="play")toggleLight();if(k===" "||k==="tab")e.preventDefault();});
 addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
 let mdown=false;cv.addEventListener("mousedown",()=>{mdown=true;if(state==="play"&&!locked)tryLock();});addEventListener("mouseup",()=>mdown=false);
 addEventListener("mousemove",e=>{if(state!=="play")return;if(document.pointerLockElement===cv||mdown){player.yaw+=e.movementX*.0022*SET.sens;player.pitch=Math.max(-1.2,Math.min(1.2,player.pitch-e.movementY*.0022*SET.sens));}});
 function tryLock(){try{const p=cv.requestPointerLock();if(p&&p.catch)p.catch(()=>{});}catch(e){}}
-document.addEventListener("pointerlockchange",()=>{if(document.pointerLockElement===cv)locked=true;else if(locked){locked=false;if(state==="play")pause();}});
+document.addEventListener("pointerlockchange",()=>{if(document.pointerLockElement===cv)locked=true;else if(locked){locked=false;if(state==="play"&&!chatOpen)pause();}});
 function toggleLight(){if(battery>0){lightOn=!lightOn;Audio_.noise(.04,.1,2000);}}
 function pause(){if(state!=="play")return;if(MP.on){showMsg("Click the screen to capture the mouse",2500);return;}state="paused";btnMode="resume";$("screen").style.display="flex";title("PAUSED","#a11");$("news").textContent="It's still out there.";const b=$("go");b.textContent="RESUME";b.disabled=false;rumble(0,0,1);}
 function resume(){$("screen").style.display="none";state="play";btnMode="start";tryLock();}
@@ -627,9 +637,9 @@ function mpStatus(){const el=$("mpStat");if(!el)return;if(MP.role==="off"){el.te
   el.textContent="Players: "+L.join(", ");}
 function mkPeer(id,name,dc){const p={id,name,dc,open:false,pc:null,send(o){if(dc.readyState==="open")dc.send(JSON.stringify(o));}};return p;}
 function wireDC(peer,dc){peer.dc=dc;peer.send=o=>{if(dc.readyState==="open")dc.send(JSON.stringify(o));};
-  dc.onopen=()=>{peer.open=true;MP.on=true;mpStatus();
-    if(MP.role==="host"){showMsg(peer.name+" joined",2500);$("go").disabled=false;}
-    else{$("go").disabled=true;$("go").textContent="WAITING FOR HOST\u2026";$("news").textContent="Connected. The host will start the game.";}};
+  dc.onopen=()=>{if(peer.open)return;peer.open=true;MP.on=true;mpStatus();
+    if(MP.role==="host"){showMsg(peer.name+" joined",2500);$("go").disabled=false;addChat(-1,peer.name+" joined");netSend({t:"chat",id:-1,s:peer.name+" joined"});}
+    else{addChat(-1,"Connected to the host");$("go").disabled=true;$("go").textContent="WAITING FOR HOST\u2026";$("news").textContent="Connected. The host will start the game.";}};
   dc.onmessage=e=>{let m;try{m=JSON.parse(e.data);}catch(x){return;}onNet(peer,m);};
   dc.onclose=()=>{peer.open=false;MP.peers.delete(peer.id);
     if(MP.role==="host"){const r=rem.find(x=>x.id===peer.id);if(r){r.alive=false;showMsg(peer.name+" left",2500);}if(!MP.peers.size){MP.on=false;MP.live=false;}}
@@ -649,6 +659,7 @@ function mkRemote(id){const o=MP.order.indexOf(id),sp=spawnPos(o<0?0:o);
   return {id,name:MP.names[id]||("Player "+(id+1)),x:sp[0],z:sp[1],tx:sp[0],tz:sp[1],yaw:0,tyaw:0,pitch:0,lit:true,alive:true,noiseR:2,mv:false};}
 function onNet(peer,m){
   if(MP.role==="host"){
+    if(m.t==="c"){const txt=String(m.s||"").slice(0,120);if(txt){addChat(peer.id,txt);netSend({t:"chat",id:peer.id,s:txt});}return;}
     if(m.t==="p"){const r=rem.find(x=>x.id===peer.id);if(!r)return;r.tx=m.x;r.tz=m.z;r.tyaw=m.yaw;r.pitch=m.pitch;r.lit=!!m.lit;r.noiseR=m.nr;r.mv=!!m.mv;}
     return;}
   switch(m.t){
@@ -663,7 +674,22 @@ function onNet(peer,m){
       keysGot=m.k;break;}
     case"got":{const it=items[m.i];if(!it||it.got)break;it.got=true;keysGot=m.k;const mine=m.by===MP.me;if(it.type==="bat"&&mine)battery=Math.min(100,battery+45);if(mine)rumble(.1,.5,120);itemFx(it,mine);break;}
     case"caught":if(!meDead){meDead=true;const mo=mons[m.mid]||mons[0];if(mo)startScare(mo);}break;
+    case"chat":addChat(m.id,String(m.s||"").slice(0,120));break;
     case"over":MP.overP={win:!!m.win};if(state==="spec")end(!!m.win);break;}}
+let chatOpen=false,lastChat=0;
+const chatEl=()=>$("chat");
+function chatVisible(){const c=chatEl();c.style.display=MP.on?"block":"none";c.classList.toggle("show",chatOpen||$("screen").style.display!=="none");$("chatIn").style.display=(chatOpen||$("screen").style.display!=="none")&&MP.on?"block":"none";$("chatHint").style.display=chatOpen?"none":"block";}
+function addChat(id,txt){const row=document.createElement("div"),nm=document.createElement("b");
+  if(id<0){row.style.opacity=".8";row.style.fontStyle="italic";row.textContent=txt;}
+  else{const c=PCOL[(id%4)+1];nm.style.color=`rgb(${c.map(v=>Math.round(v*255)).join(",")})`;nm.textContent=(MP.names[id]||("Player "+(id+1)))+": ";row.appendChild(nm);row.appendChild(document.createTextNode(txt));
+    if(id!==MP.me){try{Audio_.start();Audio_.sweep("sine",1400,1000,.08,.05);}catch(e){}}}
+  const log=$("chatLog");log.appendChild(row);while(log.children.length>8)log.firstChild.remove();
+  row._t=Date.now();chatVisible();}
+setInterval(()=>{for(const r of $("chatLog").children)if(Date.now()-r._t>12000)r.classList.add("old");},1000);
+function openChat(){if(!MP.on)return;chatOpen=true;for(const k in keys)keys[k]=false;if(document.pointerLockElement)document.exitPointerLock();chatVisible();$("chatIn").value="";$("chatIn").focus();}
+function closeChat(){chatOpen=false;$("chatIn").blur();chatVisible();if(state==="play")tryLock();}
+function sendChat(txt){txt=txt.trim().slice(0,120);if(!txt||Date.now()-lastChat<400)return;lastChat=Date.now();
+  if(MP.role==="host"){addChat(0,txt);netSend({t:"chat",id:0,s:txt});}else netSend({t:"c",s:txt});}
 const PCOL=[[.75,.75,.7],[.3,.5,.9],[.9,.5,.2],[.3,.8,.4],[.8,.3,.7]];
 function drawPlayer(r){const c=PCOL[(r.id%4)+1],pm={x:r.x,z:r.z,yaw:Math.PI-r.yaw,k:1,y0:0},P=(...a)=>part(pm,...a),sw=r.mv?Math.sin(t*9)*.12:0;
   P(-.13,.42,sw,.16,.84,.2,[.1,.09,.09]);P(.13,.42,-sw,.16,.84,.2,[.1,.09,.09]);
@@ -1035,6 +1061,8 @@ function startLive(){
   const cp=(el,btn)=>$(btn).onclick=async()=>{const e=$(el);e.select();try{await navigator.clipboard.writeText(e.value);}catch(x){document.execCommand("copy");}$(btn).textContent="Copied";setTimeout(()=>$(btn).textContent="Copy",1500);};
   cp("mpInvite","mpCopyInv");cp("mpOut","mpCopyOut");
   const mpErr=e=>{$("mpStat").textContent="Error: "+(e&&e.message||e);};
+  $("chatIn").onkeydown=e=>{e.stopPropagation();if(e.key==="Enter"){sendChat($("chatIn").value);$("chatIn").value="";if(chatOpen)closeChat();}else if(e.key==="Escape"){$("chatIn").value="";if(chatOpen)closeChat();}};
+  setInterval(chatVisible,500);
   $("mpHost").onclick=async()=>{$("mpHostUI").style.display="block";$("mpJoinUI").style.display="none";$("mpInvite").value="Creating invite\u2026";try{$("mpInvite").value=await hostInvite();}catch(e){mpErr(e);}};
   $("mpAdd").onclick=async()=>{$("mpAnswer").value="";$("mpInvite").value="Creating invite\u2026";try{$("mpInvite").value=await hostInvite();}catch(e){mpErr(e);}};
   $("mpConnect").onclick=async()=>{try{await hostAccept($("mpAnswer").value);$("mpStat").textContent="Connecting\u2026";}catch(e){mpErr(e);}setTimeout(mpStatus,1500);};
