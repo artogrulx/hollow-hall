@@ -1,7 +1,7 @@
 {
-  "version": "4.2.0",
+  "version": "4.3.0",
   "title": "HOLLOW HALL",
-  "news": "The hall is watching the wire. Every update arrives while you wait.",
+  "news": "Take the hall with you. Download it from the main screen.",
   "mazeSize": 14,
   "keys": 6,
   "batteries": 12,
