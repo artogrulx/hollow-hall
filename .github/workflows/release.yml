@@ -43,10 +43,11 @@ jobs:
           } > notes.md
           mkdir dist && cp index.html dist/ && cp /tmp/data.json dist/game-data.json
           (cd dist && zip -r ../hollow-hall-${TAG}.zip .)
+          cp index.html "hollow-hall-${TAG}.html"
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then echo "$TAG already exists; bump version to release"; exit 0; fi
-          gh release create "$TAG" --target "$GITHUB_SHA" "hollow-hall-${TAG}.zip" \
+          gh release create "$TAG" --target "$GITHUB_SHA" "hollow-hall-${TAG}.zip" "hollow-hall-${TAG}.html" \
             --title "Hollow Hall ${TAG}" --notes-file notes.md

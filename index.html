@@ -138,11 +138,17 @@ precision highp float;
 precision mediump float;
 #endif
 varying vec3 vW,vN,vC;varying float vM;
-uniform vec3 uCam,uDir,uColor;uniform float uEmis,uMat,uLight,uRange,uFlick,uGrain,uTime,uSpec,uBump;uniform vec4 uPL[4];
+uniform vec3 uCam,uDir,uColor;uniform float uEmis,uMat,uLight,uRange,uFlick,uGrain,uTime,uSpec,uBump,uSh,uShTx;uniform vec4 uPL[4];uniform mat4 uLVP;uniform vec3 uLP;uniform sampler2D uShadow;
 float gSpec,gShin;
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){return n(p)*.55+n(p*2.1)*.3+n(p*4.7)*.15;}
+float shadowAt(vec3 Ng){
+  vec3 p=vW+Ng*.05;vec4 lp=uLVP*vec4(p,1.);if(lp.w<=0.)return 1.;vec3 s=lp.xyz/lp.w*.5+.5;
+  if(s.x<.01||s.x>.99||s.y<.01||s.y>.99)return 1.;
+  float cur=length(p-uLP)/60.-.0012,sum=0.;
+  for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){float z=dot(texture2D(uShadow,s.xy+vec2(float(i),float(j))*uShTx),vec4(1.,1./255.,1./65025.,1./16581375.));sum+=cur>z?0.:1.;}
+  return sum/9.;}
 vec4 wallSurf(vec2 uv,float st){
   vec3 c;float ht=0.;
   if(st>.5){ /* cellar brick */
@@ -214,7 +220,7 @@ void main(){
     else if(mat>5.5){spec=.25;shin=30.;}
   }
   vec3 L=uCam-vW;float d=length(L);vec3 V=L/d;
-  float spot=smoothstep(.80,.94,dot(-V,uDir))*uLight;
+  float spot=smoothstep(.80,.94,dot(-V,uDir))*uLight;float spot0=spot;if(uSh>.5&&spot>.001)spot*=shadowAt(normalize(vN));
   float att=clamp(1.-d/uRange,0.,1.);att*=att;
   float ndl=max(dot(N,V),0.);float diff=ndl*.7+.3;
   vec3 warm=vec3(1.,.93,.78);
@@ -225,7 +231,7 @@ void main(){
     float nd=max(dot(N,Ld),0.);vec3 hv=normalize(Ld+V);
     col+=(base*(nd*.85+.12)+vec3(1.,.6,.3)*pow(max(dot(N,hv),0.),shin)*spec)*vec3(1.,.62,.3)*pl.w*a*1.5;}}
   col+=base*emis*exp(-d*.07);
-  col+=warm*spot*(1.-exp(-d*.04))*.035*uFlick;
+  col+=warm*spot0*(1.-exp(-d*.04))*.035*uFlick;
   col+=(h(gl_FragCoord.xy+vec2(uTime*61.,uTime*37.))-.5)*uGrain;
   gl_FragColor=vec4(pow(max(col,0.),vec3(.4545)),1.);
 }`;
@@ -255,8 +261,25 @@ void main(){
 function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(o);return o;}
 function mkProg(vs,fs,attrs){const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,vs));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,fs));attrs.forEach((a,i)=>gl.bindAttribLocation(p,i,a));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw gl.getProgramInfoLog(p);return p;}
 const prog=mkProg(VS,FS,["aPos","aNorm","aCol","aMat"]),pprog=mkProg(PVS,PFS,["aP"]);
+const DFS=`
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec3 vW,vN,vC;varying float vM;uniform vec3 uLP;
+void main(){float d=length(vW-uLP)/60.;vec4 e=fract(d*vec4(1.,255.,65025.,16581375.));e-=e.yzww*vec4(1./255.,1./255.,1./255.,0.);gl_FragColor=e;}`;
+let dprog=null;const DU={};
+try{dprog=mkProg(VS,DFS,["aPos","aNorm","aCol","aMat"]);["uVP","uModel","uLP"].forEach(k=>DU[k]=gl.getUniformLocation(dprog,k));}catch(e){console.warn("shadow shader unavailable",e);dprog=null;}
+let shFbo=null,shTex=null,shDepth=null,shSize=0;
+function ensureShadow(n){if(shSize===n)return;if(shFbo){gl.deleteFramebuffer(shFbo);gl.deleteTexture(shTex);gl.deleteRenderbuffer(shDepth);}
+  shTex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,shTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,n,n,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  shDepth=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,shDepth);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,n,n);
+  shFbo=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,shFbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,shTex,0);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,shDepth);shSize=n;}
 const U={},PU={};
-gl.useProgram(prog);["uVP","uModel","uCam","uDir","uColor","uEmis","uMat","uLight","uRange","uFlick","uGrain","uTime","uSpec","uBump","uPL"].forEach(k=>U[k]=gl.getUniformLocation(prog,k));
+gl.useProgram(prog);["uVP","uModel","uCam","uDir","uColor","uEmis","uMat","uLight","uRange","uFlick","uGrain","uTime","uSpec","uBump","uSh","uShTx","uLVP","uLP","uShadow","uPL"].forEach(k=>U[k]=gl.getUniformLocation(prog,k));
 ["uTex","uRes","uTime","uFear","uGlitch","uBloom"].forEach(k=>PU[k]=gl.getUniformLocation(pprog,k));
 gl.enable(gl.DEPTH_TEST);
 
@@ -716,7 +739,7 @@ function pickLamps(){const PL=pickLamps.PL||(pickLamps.PL=new Float32Array(16));
   for(let i=0;i<4&&i<cand.length;i++){const L=cand[i][1];let k=L.broken?(Math.sin(t*37+L.ph)*Math.sin(t*11+L.ph)>.3?1:.05):.85+.15*Math.sin(t*5+L.ph);
     PL[i*4]=L.x;PL[i*4+1]=L.y;PL[i*4+2]=L.z;PL[i*4+3]=k*.9;}
   return PL;}
-const QUAL={high:{max:1,bump:1,bloom:1},medium:{max:.75,bump:1,bloom:1},low:{max:.5,bump:0,bloom:0}};
+const QUAL={high:{max:1,bump:1,bloom:1,sh:1024},medium:{max:.75,bump:1,bloom:1,sh:512},low:{max:.5,bump:0,bloom:0,sh:0}};
 let renderScale=1,frameMs=16,scaleT=0;
 function adaptScale(ms,dt){frameMs=frameMs*.93+ms*.07;scaleT+=dt;if(scaleT<1.5||state!=="play")return;scaleT=0;const q=QUAL[SET.quality]||QUAL.high;
   if(frameMs>30&&renderScale>.45)renderScale=Math.max(.45,renderScale-.1);else if(frameMs<15&&renderScale<q.max)renderScale=Math.min(q.max,renderScale+.05);}
@@ -732,7 +755,22 @@ function render(now){
   const cp=Math.cos(player.pitch),fw=[Math.sin(player.yaw)*cp,Math.sin(player.pitch),-Math.cos(player.yaw)*cp];
   const fov=sc?1.2-.45*Math.min(1,scareT/.4):1.2;
   const VP=mul(persp(fov,w/h,.05,90),lookAt(eye,[eye[0]+fw[0],eye[1]+fw[1],eye[2]+fw[2]],[0,1,0]));
+  let shOn=0,LVP=null,LP=[0,0,0];
+  {const rt=[Math.cos(player.yaw),0,Math.sin(player.yaw)],up=cross(rt,fw);LP=[eye[0]+rt[0]*.2+up[0]*-.12+fw[0]*.3,eye[1]+up[1]*-.12+fw[1]*.3,eye[2]+rt[2]*.2+up[2]*-.12+fw[2]*.3];
+    if(dprog&&q.sh&&(sc||(lightOn&&battery>0&&blackout<=0))){
+      ensureShadow(q.sh);LVP=mul(persp(1.45,1,.1,60),lookAt(LP,[LP[0]+fw[0],LP[1]+fw[1],LP[2]+fw[2]],[0,1,0]));
+      gl.bindFramebuffer(gl.FRAMEBUFFER,shFbo);gl.viewport(0,0,q.sh,q.sh);gl.clearColor(1,1,1,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+      gl.useProgram(dprog);gl.uniformMatrix4fv(DU.uVP,false,LVP);gl.uniform3fv(DU.uLP,LP);
+      const sv={uModel:U.uModel,uColor:U.uColor,uEmis:U.uEmis,uMat:U.uMat};U.uModel=DU.uModel;U.uColor=U.uEmis=U.uMat=null;
+      bindBuf(worldBuf);gl.uniformMatrix4fv(U.uModel,false,ID);gl.drawArrays(gl.TRIANGLES,0,worldCount);
+      bindBuf(cubeBuf);{const ex=ctr(exitCell[0]),ez=ctr(exitCell[1]);box(ex-1.1,1.3,ez,.3,2.6,.3,0,[0,0,0],0);box(ex+1.1,1.3,ez,.3,2.6,.3,0,[0,0,0],0);box(ex,2.65,ez,2.5,.3,.3,0,[0,0,0],0);}
+      for(const m of mons)if(m.d<26||m===scareM)drawMonster(m,sc&&m===scareM);if(app)drawMonster(app,false);
+      Object.assign(U,sv);shOn=1;
+      gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.viewport(0,0,w,h);gl.useProgram(prog);}}
   gl.uniformMatrix4fv(U.uVP,false,VP);gl.uniform3fv(U.uCam,eye);gl.uniform3fv(U.uDir,fw);
+  gl.uniform1f(U.uSh,shOn);gl.uniform1f(U.uShTx,1/(q.sh||1024));gl.uniform3fv(U.uLP,LP);gl.uniformMatrix4fv(U.uLVP,false,LVP||ID);
+  if(!shTex)ensureShadow(256);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,shTex);gl.uniform1i(U.uShadow,1);gl.activeTexture(gl.TEXTURE0);
+  if(shOn===0){}
   let lit=lightOn&&battery>0&&blackout<=0?1:0,fl=battery<25?(.35+.65*Math.random()):1;
   if(flickerT>0)lit=Math.random()<.5?lit:0;
   if(sc){lit=1;fl=Math.sin(scareT*50)>0?1.4:.4;}

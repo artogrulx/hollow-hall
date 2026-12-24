@@ -13,6 +13,8 @@ A single-file, first-person 3D horror game in pure WebGL (no libraries, no asset
 - Speakers/audio: pick the output device (speakers, headphones, the DualSense speaker), switch between 3D spatial (HRTF) headphone sound and plain stereo for speakers, and set volume. If a DualSense is plugged in over USB its speaker is auto-detected and plays heartbeats, stingers and scares in your hands.
 - Live panel on the start screen: shows the latest release, its changelog (built from commit messages) and recent versions. It re-checks the server every 2 minutes (using ETags, so it is cheap), has a "Check now" button, and applies new game data live on the menu or on your next run. If a new build of the game itself is deployed, the menu shows a countdown and reloads automatically; it never interrupts a run.
 - Download buttons on the start screen: "Download vX (.zip)" always links to the newest release, and "Save offline copy (.html)" saves a single file that plays without the server.
+- Real-time flashlight shadows (shadow mapping): props, beams and monsters block the beam and cast moving shadows. High uses a 1024 map, Medium 512, Low turns shadows off.
+- Every release now also attaches the standalone game as `hollow-hall-vX.Y.Z.html` next to the zip.
 - Graphics: High/Medium/Low presets plus automatic resolution scaling that drops pixels when the frame rate sags and restores them when it recovers.
 - Difficulty: Easy / Normal / Nightmare (monster speed, hearing, battery drain, scare frequency). Your best escape time is saved on this device.
 - Atmosphere: cave reverb on all one-shot sounds, random drips, creaks and whispers, and a faint chime that quickens as you near a key.
