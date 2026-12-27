@@ -19,6 +19,7 @@ A single-file, first-person 3D horror game in pure WebGL (no libraries, no asset
 - In-game text chat for co-op: press T or Enter during a multiplayer game (or type in the lobby) to talk to your team. Messages fade after a few seconds.
 - Frozen monsters (a Weeper you are watching, a Crawler between bursts, a Lurker while your light is on) are harmless and solid: you bump into them instead of dying.
 - Visual overhaul (v6): smooth organic models (ellipsoid, cylinder and cone meshes) for every monster, teammate, key, battery, barrel, pipe, lamp, bone and skull; candles with flickering real light; distance fog, light shafts from the flashlight and film-style colour grading; a proper hand and flashlight.
+- Bottles (v6.1): press G (gamepad B/Circle, touch THROW) to throw a bottle. Hunters and Crawlers that are not chasing you walk over to investigate the crash, so you can steer them away. You start with 4 and gain one per key. Near misses count as close calls, and the end screen shows a score and a rank (S to C).
 - Graphics: High/Medium/Low presets plus automatic resolution scaling that drops pixels when the frame rate sags and restores them when it recovers.
 - Difficulty: Easy / Normal / Nightmare (monster speed, hearing, battery drain, scare frequency). Your best escape time is saved on this device.
 - Atmosphere: cave reverb on all one-shot sounds, random drips, creaks and whispers, and a faint chime that quickens as you near a key.

@@ -79,7 +79,7 @@
   <b style="color:#d33">Hunters</b> hear you run, and lunge &middot;
   <b style="color:#888">Lurkers</b> advance while your light is off &middot;
   <b style="color:#c9a">Crawlers</b> skitter in bursts.</p>
-  <p>Keyboard: WASD, mouse (click to lock), Shift run, Space hold breath, F light &nbsp;|&nbsp;
+  <p>Keyboard: WASD, mouse (click to lock), Shift run, Space hold breath, F light, G throw a bottle (lures monsters) &nbsp;|&nbsp;
   Controller: sticks, R2 run, L2 hold breath, X/R1 light, Start pause &nbsp;|&nbsp; Touch: sticks + buttons.<br>
   Running and shouting get you killed. Headphones. In the dark.</p>
   <div id="upd" style="display:none"></div>
@@ -389,7 +389,7 @@ function ensureFBO(w,h){if(fbW===w&&fbH===h)return;
 const S=3,H=3;
 let grid,N,player,mons=[],items,exitCell,keysGot,battery,lightOn,state="menu",btnMode="start";
 let t=0,shake=0,blackout=0,flickerT=0,eventT=30,app=null,eyesEv=null,scareT=0,scareM=null,beatT=0,bobT=0,locked=false,fear=0,stam=100,exhausted=false,brth=100,brthLock=false,holding=false,micMsgT=0;
-let lamps=[],runT=0,ambT=5,keyT=0;
+let lamps=[],runT=0,ambT=5,keyT=0,bottles=4,lures=[],closeCalls=0,lured=0;
 const keys={};
 const msgEl=document.getElementById("msg"),flashEl=document.getElementById("flash"),fearEl=document.getElementById("fear");
 let msgTimer;function showMsg(s,ms){msgEl.textContent=s;msgEl.style.opacity=1;clearTimeout(msgTimer);msgTimer=setTimeout(()=>msgEl.style.opacity=0,ms||3500);}
@@ -398,12 +398,18 @@ const $=id=>document.getElementById(id);
 /* ---------- Input: keyboard / mouse ---------- */
 addEventListener("keydown",e=>{const tg=e.target&&e.target.tagName;if(tg==="INPUT"||tg==="TEXTAREA"||tg==="SELECT")return;
   if(MP.on&&(e.key==="Enter"||e.key.toLowerCase()==="t")&&(state==="play"||state==="spec"||state==="scare")){e.preventDefault();openChat();return;}
-  const k=e.key.toLowerCase();keys[k]=true;if(k==="f"&&state==="play")toggleLight();if(k===" "||k==="tab")e.preventDefault();});
+  const k=e.key.toLowerCase();keys[k]=true;if(k==="f"&&state==="play")toggleLight();if(k==="g")throwBottle();if(k===" "||k==="tab")e.preventDefault();});
 addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
 let mdown=false;cv.addEventListener("mousedown",()=>{mdown=true;if(state==="play"&&!locked)tryLock();});addEventListener("mouseup",()=>mdown=false);
 addEventListener("mousemove",e=>{if(state!=="play")return;if((document.pointerLockElement===cv||mdown)&&Math.abs(e.movementX)<220&&Math.abs(e.movementY)<220){player.yaw+=e.movementX*.0022*SET.sens;player.pitch=Math.max(-1.2,Math.min(1.2,player.pitch-e.movementY*.0022*SET.sens));}});
 function tryLock(){try{const p=cv.requestPointerLock();if(p&&p.catch)p.catch(()=>{});}catch(e){}}
 document.addEventListener("pointerlockchange",()=>{if(document.pointerLockElement===cv)locked=true;else if(locked){locked=false;if(state==="play"&&!chatOpen)pause();}});
+function throwBottle(){if(state!=="play"||bottles<=0||meDead)return;bottles--;
+  const dx=Math.sin(player.yaw),dz=Math.cos(player.yaw);let d=0,lx=player.x,lz=player.z;
+  while(d<14&&!solid(lx+dx*.3,lz+dz*.3)){lx+=dx*.3;lz+=dz*.3;d+=.3;}
+  Audio_.noise(.08,.1,900);rumble(.1,.2,60);showMsg("Bottle thrown. "+bottles+" left.",1400);
+  setTimeout(()=>{if(state!=="play")return;Audio_.noise(.6,Math.max(.12,.8-d*.035),5200);Audio_.noise(.25,.35,2400);
+    if(MP.guest)netSend({t:"lure",x:+lx.toFixed(2),z:+lz.toFixed(2)});else lures.push({x:lx,z:lz,t0:runT});},180+d*30);}
 function toggleLight(){if(battery>0){lightOn=!lightOn;Audio_.noise(.04,.1,2000);}}
 function pause(){if(state!=="play")return;if(MP.on){showMsg("Click the screen to capture the mouse",2500);return;}state="paused";btnMode="resume";$("screen").style.display="flex";title("PAUSED","#a11");$("news").textContent="It's still out there.";const b=$("go");b.textContent="RESUME";b.disabled=false;rumble(0,0,1);}
 function resume(){$("screen").style.display="none";state="play";btnMode="start";tryLock();}
@@ -413,9 +419,9 @@ function title(txt,col){const e=$("title");e.textContent=txt;e.style.color=col;}
 const touch={mx:0,mz:0,sprint:false,breath:false};
 if(matchMedia("(pointer:coarse)").matches){
   const mk=(id,txt,css)=>{const d=document.createElement("div");d.className="tb";d.id=id;d.textContent=txt;d.style.cssText=css;document.body.appendChild(d);return d;};
-  const bL=mk("tL","LIGHT","right:20px;bottom:130px"),bR=mk("tR","RUN","right:20px;bottom:24px"),bB=mk("tB","HOLD","right:110px;bottom:60px");
+  const bL=mk("tL","LIGHT","right:20px;bottom:130px"),bR=mk("tR","RUN","right:20px;bottom:24px"),bB=mk("tB","HOLD","right:110px;bottom:60px"),bT=mk("tT","THROW","right:110px;bottom:150px");
   const bind=(el,on,off)=>{el.addEventListener("touchstart",e=>{e.preventDefault();on();},{passive:false});el.addEventListener("touchend",e=>{e.preventDefault();off&&off();},{passive:false});};
-  bind(bL,()=>{if(state==="play")toggleLight();});bind(bR,()=>touch.sprint=true,()=>touch.sprint=false);bind(bB,()=>touch.breath=true,()=>touch.breath=false);
+  bind(bL,()=>{if(state==="play")toggleLight();});bind(bT,()=>throwBottle());bind(bR,()=>touch.sprint=true,()=>touch.sprint=false);bind(bB,()=>touch.breath=true,()=>touch.breath=false);
   let sId=null,sO,lId=null,lP;
   cv.addEventListener("touchstart",e=>{e.preventDefault();for(const q of e.changedTouches){if(q.clientX<innerWidth/2&&sId===null){sId=q.identifier;sO=[q.clientX,q.clientY];}else if(lId===null){lId=q.identifier;lP=[q.clientX,q.clientY];}}},{passive:false});
   cv.addEventListener("touchmove",e=>{e.preventDefault();for(const q of e.changedTouches){
@@ -439,7 +445,7 @@ function pollInput(dt){
     I.mx+=dz(g.axes[0]||0);I.mz-=dz(g.axes[1]||0);
     const rx=dz(g.axes[2]||0),ry=dz(g.axes[3]||0);I.lx+=rx*Math.abs(rx)*1.6;I.ly+=ry*Math.abs(ry)*1.3;
     if(V(7)>.25||B(10))I.sprint=true;if(V(6)>.25)I.breath=true;
-    if(P(2)||P(5))toggleLight();
+    if(P(2)||P(5))toggleLight();if(P(1))throwBottle();
     const wantPause=P(9);
     gpPrev=g.buttons.map(b=>b.pressed);
     if(wantPause){pause();return I;}
@@ -579,7 +585,7 @@ function newGame(sm){
   rem=MP.on?MP.order.filter(id=>id!==MP.me).map(mkRemote):[];
   for(const r of rem){r.yaw=r.tyaw=yaw;}
   keysGot=0;battery=100;lightOn=true;state="play";t=0;runT=0;ambT=5;keyT=0;app=null;eyesEv=null;blackout=0;flickerT=0;eventT=CFG.eventEverySec*.6;shake=0;btnMode="start";
-  stam=100;exhausted=false;brth=100;brthLock=false;gpPrev=[];meDead=false;MP.overP=null;MP.deadT=0;scareM=null;
+  stam=100;exhausted=false;brth=100;brthLock=false;gpPrev=[];meDead=false;MP.overP=null;MP.deadT=0;scareM=null;bottles=4;lures=[];closeCalls=0;lured=0;
   if(MP.host){MP.live=true;netSend({t:"start",seed,cfg:CFG,order:MP.order,names:MP.names,mons:mons.map(m=>({type:m.type,x:m.x,z:m.z,k:m.k})),items:items.map(i=>({type:i.type,x:i.x,z:i.z}))});}
   showMsg(CFG.messages[Math.floor(Math.random()*CFG.messages.length)]);
 }
@@ -697,6 +703,7 @@ function mkRemote(id){const o=MP.order.indexOf(id),sp=spawnPos(o<0?0:o);
 function onNet(peer,m){
   if(MP.role==="host"){
     if(m.t==="c"){const txt=String(m.s||"").slice(0,120);if(txt){addChat(peer.id,txt);netSend({t:"chat",id:peer.id,s:txt});}return;}
+    if(m.t==="lure"){if(isFinite(m.x)&&isFinite(m.z)&&lures.length<8)lures.push({x:+m.x,z:+m.z,t0:runT});return;}
     if(m.t==="p"){const r=rem.find(x=>x.id===peer.id);if(!r)return;r.tx=m.x;r.tz=m.z;r.tyaw=m.yaw;r.pitch=m.pitch;r.lit=!!m.lit;r.noiseR=m.nr;r.mv=!!m.mv;}
     return;}
   switch(m.t){
@@ -747,7 +754,7 @@ function chase(m,tx,tz,sp,dt){m.repath-=dt;if(m.repath<=0){m.repath=.3;m.path=bf
 function pickPatrol(m){const free=[];for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++)if(!grid[y][x])free.push([x,y]);m.pt=free[Math.floor(Math.random()*free.length)];}
 function maxAhead(maxd){const f=fwdH();let d=0;while(d<maxd&&!solid(player.x+f[0]*(d+.5),player.z+f[1]*(d+.5)))d+=.5;return d;}
 function alivePlayers(){const L=[];if(!meDead){player.lit=litNow();L.push(player);}for(const r of rem)if(r.alive)L.push(r);return L;}
-function itemFx(it,mine){if(it.type==="key"){Audio_.noise(.4,.2,2500);showMsg(keysGot>=CFG.keys?"The door is open. RUN.":`Key ${keysGot}/${CFG.keys}. They are getting faster.`);}
+function itemFx(it,mine){if(it.type==="key"){if(mine)bottles++;Audio_.noise(.4,.2,2500);showMsg(keysGot>=CFG.keys?"The door is open. RUN.":`Key ${keysGot}/${CFG.keys}. +1 bottle. They are getting faster.`);}
   else if(mine){Audio_.noise(.2,.12,900);showMsg("Battery restored.");}}
 function takeItem(i,P){const it=items[i],mine=P===player;it.got=true;if(it.type==="key")keysGot++;
   if(mine){rumble(.1,.5,120);if(it.type==="bat")battery=Math.min(100,battery+45);}
@@ -762,6 +769,7 @@ function hostTick(dt){
   if(keysGot>=CFG.keys){const dx=ctr(exitCell[0]),dz=ctr(exitCell[1]);
     if(L.some(P=>Math.hypot(dx-P.x,dz-P.z)<1.6)){if(MP.on){MP.overP={win:true};netSend({t:"over",win:true});}return end(true);}}
   if(MP.on){if(!L.length){MP.deadT=(MP.deadT||0)+dt;if(MP.deadT>3.2&&!MP.overP){MP.overP={win:false};netSend({t:"over",win:false});}}else MP.deadT=0;}
+  lures=lures.filter(l=>runT-l.t0<10);
   const extra=CFG.speedPerKey*keysGot;
   for(const m of mons){m.t+=dt;if(!L.length)continue;
     let T=L[0],d=1e9;for(const P of L){const dd=Math.hypot(m.x-P.x,m.z-P.z);if(dd<d){d=dd;T=P;}}
@@ -775,7 +783,9 @@ function hostTick(dt){
       if(m.mode==="patrol"){
         if((los&&d<(T.lit?12:7))||d<hear||d<3){m.mode="chase";m.lost=0;
           if(near){if(cr)Audio_.noise(.5,.3,3000);else Audio_.roar();shake=Math.max(shake,.12);rumble(.8,.6,350);showMsg(cr?"Something is skittering.":"It heard you.",2000);}}
-        else{if(!m.pt||Math.hypot(ctr(m.pt[0])-m.x,ctr(m.pt[1])-m.z)<.5)pickPatrol(m);const y=chase(m,ctr(m.pt[0]),ctr(m.pt[1]),(cr?2:1.4)*burst,dt);if(!cr||burst)m.yaw=y;}}
+        else{const lu=lures.find(l=>Math.hypot(l.x-m.x,l.z-m.z)<26);
+          if(lu){if(Math.hypot(lu.x-m.x,lu.z-m.z)<1.3){lu.t0=-99;lured++;m.pt=null;}else{const y=chase(m,lu.x,lu.z,(cr?2.6:2.3)*burst,dt);if(!cr||burst)m.yaw=y;}}
+          else{if(!m.pt||Math.hypot(ctr(m.pt[0])-m.x,ctr(m.pt[1])-m.z)<.5)pickPatrol(m);const y=chase(m,ctr(m.pt[0]),ctr(m.pt[1]),(cr?2:1.4)*burst,dt);if(!cr||burst)m.yaw=y;}}}
       else{m.lost=los?0:m.lost+dt;if(m.lost>6||d>30){m.mode="patrol";m.pt=null;}
         else{const base=((cr?CFG.crawlerSpeed:CFG.hunterSpeed)+extra)*DF.spd,lunge=!cr&&los&&d<7?1.45:1,y=chase(m,px,pz,base*lunge*burst,dt);if(!cr||burst)m.yaw=y;
           if(!cr&&lunge>1&&!m._lunge){m._lunge=1;if(near){Audio_.sweep("sawtooth",300,60,.5,.25);rumble(1,1,300);}}if(lunge===1)m._lunge=0;}}}
@@ -826,6 +836,7 @@ function update(dt){
   blackout=Math.max(0,blackout-dt);flickerT=Math.max(0,flickerT-dt);player.lit=litNow();
   if(!MP.guest){hostTick(dt);if(state!=="play")return;}
   const dmin=localMonsters(dt);
+  for(const m of mons){if(m.frozen){m._cc=0;continue;}if(m.d<2.6)m._cc=1;else if(m._cc&&m.d>6.5){m._cc=0;closeCalls++;showMsg("Close call!",1200);Audio_.stinger();}}
   fearTick(dt,dmin);
   eventT-=dt;if(eventT<=0){eventT=CFG.eventEverySec*DF.ev*(.7+Math.random()*.6);const e=Math.floor(Math.random()*6);
     if(e===0){blackout=1.6;Audio_.bang();rumble(.9,.4,250);showMsg("...",1500);}
@@ -841,7 +852,7 @@ function update(dt){
   DS.send([1,1,Math.round(30+fear*225)],[1,2,exhausted?255:Math.round(40+(1-stam/100)*200)],[Math.round(30+fear*225),Math.round(20*(1-fear)),Math.round(40*(1-fear))]);
 }
 function hud(){const tm=MP.on?` \u00b7 TEAM ${alivePlayers().length}/${rem.length+1}`:"";
-  $("keys").textContent=state==="spec"?"SPECTATING"+tm:`KEYS ${keysGot}/${CFG.keys}${tm}`;
+  $("keys").textContent=state==="spec"?"SPECTATING"+tm:`KEYS ${keysGot}/${CFG.keys} · BOTTLES ${bottles}${tm}`;
   $("bat").firstElementChild.style.width=battery+"%";$("sta").firstElementChild.style.width=stam+"%";$("brt").firstElementChild.style.width=brth+"%";}
 function updateSpec(dt){
   t+=dt;const tg=rem.find(r=>r.alive);player.moving=false;
@@ -874,6 +885,8 @@ function end(win){state="over";btnMode="start";document.exitPointerLock&&documen
   let nw="You looked away. It never does.";
   if(win){const best=+localStorage.getItem("hh-best")||0,fmt=x=>Math.floor(x/60)+":"+String(Math.floor(x%60)).padStart(2,"0");let note="";
     if(!best||runT<best){try{localStorage.setItem("hh-best",runT);}catch(e){}note=" New best!";}nw="Escaped in "+fmt(runT)+(best?" (best "+fmt(Math.min(best,runT))+")":"")+"."+note+" ...for now.";}
+  const sc=Math.max(0,Math.round(3000+keysGot*300+closeCalls*250+lured*150-runT*8+(win?5000:0))),rk=!win?"-":sc>=9000?"S":sc>=7000?"A":sc>=5000?"B":"C";
+  nw+=`  Score ${sc}${win?" · Rank "+rk:""} · close calls ${closeCalls} · monsters lured ${lured}`;
   $("news").textContent=nw;const b=$("go");b.textContent="AGAIN";b.disabled=false;if(MP.guest){b.textContent="WAITING FOR HOST\u2026";b.disabled=true;}MP.live=false;}
 
 /* ================= Rendering ================= */

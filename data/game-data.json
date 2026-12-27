@@ -1,7 +1,7 @@
 {
-  "version": "6.0.0",
+  "version": "6.1.0",
   "title": "HOLLOW HALL",
-  "news": "The hall has been rebuilt. So have the things in it.",
+  "news": "Throw bottles with G. Something will go to look.",
   "mazeSize": 14,
   "keys": 6,
   "batteries": 12,
