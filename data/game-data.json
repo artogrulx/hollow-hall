@@ -1,7 +1,7 @@
 {
-  "version": "6.2.0",
+  "version": "7.0.0",
   "title": "HOLLOW HALL",
-  "news": "Lockers. Open rooms. Something is waiting outside yours.",
+  "news": "Something hangs above the corridor. Flares. Anti-aliasing. Smoother shadows.",
   "mazeSize": 14,
   "keys": 6,
   "batteries": 12,
@@ -9,6 +9,7 @@
   "hunters": 2,
   "lurkers": 2,
   "crawlers": 2,
+  "hangers": 3,
   "weeperSpeed": 2.1,
   "hunterSpeed": 3.1,
   "lurkerSpeed": 2.1,
