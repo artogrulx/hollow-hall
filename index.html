@@ -163,7 +163,7 @@ precision highp float;
 precision mediump float;
 #endif
 varying vec3 vW,vN,vC;varying float vM;
-uniform vec3 uCam,uDir,uColor;uniform float uEmis,uMat,uLight,uRange,uFlick,uGrain,uTime,uSpec,uBump,uSh,uShTx;uniform vec4 uPL[4];uniform mat4 uLVP;uniform vec3 uLP;uniform sampler2D uShadow;
+uniform vec3 uCam,uDir,uColor;uniform float uEmis,uMat,uLight,uRange,uFlick,uGrain,uTime,uSpec,uBump,uSh,uShTx;uniform vec4 uPL[4];uniform mat4 uLVP;uniform vec3 uLP;uniform sampler2D uShadow;uniform sampler2D uGrid;uniform float uGN;
 float gSpec,gShin;
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
@@ -174,6 +174,12 @@ float shadowAt(vec3 Ng){
   float cur=length(p-uLP)/60.-.0012,sum=0.;
   for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){float z=dot(texture2D(uShadow,s.xy+vec2(float(i),float(j))*uShTx),vec4(1.,1./255.,1./65025.,1./16581375.));sum+=cur>z?0.:1.;}
   return sum/9.;}
+float wallAt(vec2 c){return texture2D(uGrid,(c+.5)/uGN).r>.5?1.:0.;}
+float aoAt(vec3 p,vec3 Ng){
+  vec2 q=p.xz+Ng.xz*.35;vec2 cq=floor(q/3.);vec2 host=floor((p.xz-Ng.xz*.1)/3.);float hw=wallAt(host);float md=9.;
+  for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){vec2 c=cq+vec2(float(i),float(j));if(wallAt(c)<.5)continue;if(hw>.5&&abs(Ng.y)<.5&&c==host)continue;
+    vec2 lo=c*3.,hi=lo+3.;vec2 dd=max(max(lo-q,q-hi),0.);md=min(md,length(dd));}
+  float a=smoothstep(.0,1.5,md);return mix(.42,1.,a)*(abs(Ng.y)>.5?mix(.8,1.,smoothstep(.0,1.1,p.y*(Ng.y>0.?1.:-1.)+(Ng.y>0.?0.:-3.))):1.);}
 vec4 wallSurf(vec2 uv,float st){
   vec3 c;float ht=0.;
   if(st>.5){ /* cellar brick */
@@ -249,12 +255,13 @@ void main(){
   float att=clamp(1.-d/uRange,0.,1.);att*=att;
   float ndl=max(dot(N,V),0.);float diff=ndl*.7+.3;
   vec3 warm=vec3(1.,.93,.78);
-  vec3 col=base*(spot*att*diff*uFlick*warm*1.9+.016);
+  float ao=aoAt(vW,normalize(vN));
+  vec3 col=base*(spot*att*diff*uFlick*warm*1.9*mix(1.,ao,.7)+.016*ao+.012*ao*(.5+.5*N.y));
   col+=warm*pow(ndl,shin)*spec*spot*att*uFlick*1.5;
-  col+=base*.5*max(0.,1.-d/2.2)*.35;
+  col+=base*.5*max(0.,1.-d/2.2)*.35*ao;
   for(int i=0;i<4;i++){vec4 pl=uPL[i];if(pl.w>.001){vec3 Lp=pl.xyz-vW;float dl=length(Lp);vec3 Ld=Lp/dl;float a=clamp(1.-dl/10.,0.,1.);a*=a;
     float nd=max(dot(N,Ld),0.);vec3 hv=normalize(Ld+V);
-    col+=(base*(nd*.85+.12)+vec3(1.,.6,.3)*pow(max(dot(N,hv),0.),shin)*spec)*vec3(1.,.62,.3)*pl.w*a*1.5;}}
+    col+=(base*(nd*.85+.12)+vec3(1.,.6,.3)*pow(max(dot(N,hv),0.),shin)*spec)*vec3(1.,.62,.3)*pl.w*a*1.5*ao;}}
   col+=base*emis*exp(-d*.07);
   col+=warm*spot0*(1.-exp(-d*.04))*.035*uFlick;
   col=mix(col,vec3(.010,.017,.021)+warm*spot0*.012,min(.6,(1.-exp(-d*.05))*.55));
@@ -270,12 +277,19 @@ precision mediump float;
 #endif
 varying vec2 vUV;uniform sampler2D uTex;uniform vec2 uRes;uniform float uTime,uFear,uGlitch,uBloom,uRay;
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float lm(vec3 c){return dot(c,vec3(.299,.587,.114));}
+vec3 aa(vec2 uv){vec2 px=1./uRes;vec3 m=texture2D(uTex,uv).rgb,nw=texture2D(uTex,uv+vec2(-1.,-1.)*px).rgb,ne=texture2D(uTex,uv+vec2(1.,-1.)*px).rgb,sw=texture2D(uTex,uv+vec2(-1.,1.)*px).rgb,se=texture2D(uTex,uv+vec2(1.,1.)*px).rgb;
+  float lM=lm(m),lNW=lm(nw),lNE=lm(ne),lSW=lm(sw),lSE=lm(se),mn=min(lM,min(min(lNW,lNE),min(lSW,lSE))),mx=max(lM,max(max(lNW,lNE),max(lSW,lSE)));
+  if(mx-mn<max(.03,mx*.1))return m;
+  vec2 dir=vec2(-((lNW+lNE)-(lSW+lSE)),((lNW+lSW)-(lNE+lSE)));float dr=max((lNW+lNE+lSW+lSE)*.03125,.0078);float rc=1./(min(abs(dir.x),abs(dir.y))+dr);dir=clamp(dir*rc,-8.,8.)*px;
+  vec3 a=.5*(texture2D(uTex,uv+dir*(1./3.-.5)).rgb+texture2D(uTex,uv+dir*(2./3.-.5)).rgb);
+  vec3 b=a*.5+.25*(texture2D(uTex,uv+dir*-.5).rgb+texture2D(uTex,uv+dir*.5).rgb);float lb=lm(b);return (lb<mn||lb>mx)?a:b;}
 void main(){
   vec2 uv=vUV;
   uv.x+=(h(vec2(floor(uv.y*18.),floor(uTime*14.)))-.5)*.06*step(.55,h(vec2(floor(uTime*9.),3.)))*uGlitch;
   uv+=vec2(sin(uv.y*50.+uTime*9.),cos(uv.x*40.+uTime*7.))*.0016*uFear;
   vec2 d=uv-.5;float ca=.0025+.01*uFear+.02*uGlitch;
-  vec3 c=vec3(texture2D(uTex,uv+d*ca).r,texture2D(uTex,uv).g,texture2D(uTex,uv-d*ca).b);
+  vec3 c=vec3(aa(uv+d*ca).r,aa(uv).g,aa(uv-d*ca).b);
   vec3 b=vec3(0.);
   if(uBloom>.5){for(int i=0;i<8;i++){float a=float(i)*.785398;vec2 o=vec2(cos(a),sin(a))/uRes*9.;
     b+=max(texture2D(uTex,uv+o).rgb-.5,0.)+max(texture2D(uTex,uv+o*2.4).rgb-.5,0.);}}
@@ -309,7 +323,7 @@ function ensureShadow(n){if(shSize===n)return;if(shFbo){gl.deleteFramebuffer(shF
   shDepth=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,shDepth);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,n,n);
   shFbo=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,shFbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,shTex,0);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,shDepth);shSize=n;}
 const U={},PU={};
-gl.useProgram(prog);["uVP","uModel","uCam","uDir","uColor","uEmis","uMat","uLight","uRange","uFlick","uGrain","uTime","uSpec","uBump","uSh","uShTx","uLVP","uLP","uShadow","uPL"].forEach(k=>U[k]=gl.getUniformLocation(prog,k));
+gl.useProgram(prog);["uVP","uModel","uCam","uDir","uColor","uEmis","uMat","uLight","uRange","uFlick","uGrain","uTime","uSpec","uBump","uSh","uShTx","uLVP","uLP","uShadow","uPL","uGrid","uGN"].forEach(k=>U[k]=gl.getUniformLocation(prog,k));
 ["uTex","uRes","uTime","uFear","uGlitch","uBloom","uRay"].forEach(k=>PU[k]=gl.getUniformLocation(pprog,k));
 gl.enable(gl.DEPTH_TEST);
 
@@ -334,14 +348,14 @@ function addBox(v,cx,cy,cz,sx,sy,sz,col,mat,yaw){yaw=yaw||0;const c=Math.cos(yaw
 /* ---- smooth primitives (sphere / cylinder / cone) share one buffer with the cube ---- */
 const MESH={},UM={};
 function vtx(a,p,n,col,mat){a.push(p[0],p[1],p[2],n[0],n[1],n[2],col[0],col[1],col[2],mat);}
-function genSphere(){const a=[],la=12,lo=18,W=[1,1,1];
+function genSphere(){const a=[],la=20,lo=32,W=[1,1,1];
   const P=(i,j)=>{const t=Math.PI*i/la,f=2*Math.PI*j/lo,x=Math.sin(t)*Math.cos(f),y=Math.cos(t),z=Math.sin(t)*Math.sin(f);return [[x*.5,y*.5,z*.5],[x,y,z]];};
   for(let i=0;i<la;i++)for(let j=0;j<lo;j++){const A=P(i,j),B=P(i,j+1),C=P(i+1,j+1),D=P(i+1,j);for(const q of [A,C,B,A,D,C])vtx(a,q[0],q[1],W,1);}return a;}
-function genCyl(){const a=[],sg=16,W=[1,1,1];
+function genCyl(){const a=[],sg=28,W=[1,1,1];
   for(let j=0;j<sg;j++){const f0=2*Math.PI*j/sg,f1=2*Math.PI*(j+1)/sg,c0=Math.cos(f0),s0=Math.sin(f0),c1=Math.cos(f1),s1=Math.sin(f1),p=(c,s,y)=>[c*.5,y,s*.5],n0=[c0,0,s0],n1=[c1,0,s1];
     vtx(a,p(c0,s0,-.5),n0,W,1);vtx(a,p(c1,s1,-.5),n1,W,1);vtx(a,p(c1,s1,.5),n1,W,1);vtx(a,p(c0,s0,-.5),n0,W,1);vtx(a,p(c1,s1,.5),n1,W,1);vtx(a,p(c0,s0,.5),n0,W,1);
     for(const y of [-.5,.5]){const n=[0,y*2,0];vtx(a,[0,y,0],n,W,1);vtx(a,p(c0,s0,y),n,W,1);vtx(a,p(c1,s1,y),n,W,1);}}return a;}
-function genCone(){const a=[],sg=16,W=[1,1,1],nn=(c,s)=>norm([c,.5,s]);
+function genCone(){const a=[],sg=28,W=[1,1,1],nn=(c,s)=>norm([c,.5,s]);
   for(let j=0;j<sg;j++){const f0=2*Math.PI*j/sg,f1=2*Math.PI*(j+1)/sg,fm=(f0+f1)/2,c0=Math.cos(f0),s0=Math.sin(f0),c1=Math.cos(f1),s1=Math.sin(f1);
     vtx(a,[c0*.5,-.5,s0*.5],nn(c0,s0),W,1);vtx(a,[c1*.5,-.5,s1*.5],nn(c1,s1),W,1);vtx(a,[0,.5,0],nn(Math.cos(fm),Math.sin(fm)),W,1);
     vtx(a,[0,-.5,0],[0,-1,0],W,1);vtx(a,[c0*.5,-.5,s0*.5],[0,-1,0],W,1);vtx(a,[c1*.5,-.5,s1*.5],[0,-1,0],W,1);}return a;}
@@ -391,7 +405,7 @@ function ensureFBO(w,h){if(fbW===w&&fbH===h)return;
 const S=3,H=3;
 let grid,N,player,mons=[],items,exitCell,keysGot,battery,lightOn,state="menu",btnMode="start";
 let t=0,shake=0,blackout=0,flickerT=0,eventT=30,app=null,eyesEv=null,scareT=0,scareM=null,beatT=0,bobT=0,locked=false,fear=0,stam=100,exhausted=false,brth=100,brthLock=false,holding=false,micMsgT=0;
-let lamps=[],runT=0,ambT=5,keyT=0,bottles=4,lures=[],closeCalls=0,lured=0,lockers=[],hideAt=null,prevLight=true,hintEl=null,lockV=null;
+let gridTex=null,gridN=29,lamps=[],runT=0,ambT=5,keyT=0,bottles=4,lures=[],closeCalls=0,lured=0,lockers=[],hideAt=null,prevLight=true,hintEl=null,lockV=null;
 const keys={};
 hintEl=document.getElementById("hint");lockV=document.getElementById("lockerV");const msgEl=document.getElementById("msg"),flashEl=document.getElementById("flash"),fearEl=document.getElementById("fear");
 let msgTimer;function showMsg(s,ms){msgEl.textContent=s;msgEl.style.opacity=1;clearTimeout(msgTimer);msgTimer=setTimeout(()=>msgEl.style.opacity=0,ms||3500);}
@@ -578,6 +592,11 @@ function buildWorld(){const v=[],X=N*S,R=Math.random,rr=(a,b)=>a+R()*(b-a);lamps
        for(let q=0;q<5;q++)AB(ox,1.72+q*.055,oz,fx?.014:.55,.02,fz?.014:.55,[.015,.02,.02],1);
        AB(ox,1.0,oz,fx?.014:.02,2.0,fz?.014:.02,[.02,.03,.03],1);AB(ox,.05,oz,fx?.014:.8,.1,fz?.014:.8,[.02,.03,.03],1);
        AB(ox+(fx?0:.28),1.05,oz+(fz?0:.28),fx?.035:.04,.16,fz?.035:.04,[.55,.55,.5],2);}}
+   {const px=new Uint8Array(N*N);for(let y=0;y<N;y++)for(let x=0;x<N;x++)px[y*N+x]=grid[y][x]?255:0;
+     if(!gridTex)gridTex=gl.createTexture();gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,gridTex);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+     gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,N,N,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,px);
+     for(const [k,vv] of [[gl.TEXTURE_MIN_FILTER,gl.NEAREST],[gl.TEXTURE_MAG_FILTER,gl.NEAREST],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,vv);
+     gl.activeTexture(gl.TEXTURE0);gridN=N;}
    worldCount=v.length/10;gl.bindBuffer(gl.ARRAY_BUFFER,worldBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);}
 
 function newGame(sm){
@@ -1001,7 +1020,7 @@ function render(now){
       gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.viewport(0,0,w,h);gl.useProgram(prog);}}
   gl.uniformMatrix4fv(U.uVP,false,VP);gl.uniform3fv(U.uCam,eye);gl.uniform3fv(U.uDir,fw);
   gl.uniform1f(U.uSh,shOn);gl.uniform1f(U.uShTx,1/(q.sh||1024));gl.uniform3fv(U.uLP,LP);gl.uniformMatrix4fv(U.uLVP,false,LVP||ID);
-  if(!shTex)ensureShadow(256);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,shTex);gl.uniform1i(U.uShadow,1);gl.activeTexture(gl.TEXTURE0);
+  if(!shTex)ensureShadow(256);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,shTex);gl.uniform1i(U.uShadow,1);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,gridTex);gl.uniform1i(U.uGrid,2);gl.uniform1f(U.uGN,gridN);gl.activeTexture(gl.TEXTURE0);
   if(shOn===0){}
   let lit=lightOn&&battery>0&&blackout<=0?1:0,fl=battery<25?(.35+.65*Math.random()):1;
   if(flickerT>0)lit=Math.random()<.5?lit:0;
