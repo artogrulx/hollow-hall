@@ -1,8 +1,8 @@
 # HOLLOW HALL
 
-A single-file, first-person 3D horror game in pure WebGL (no libraries, no assets): procedural bump-mapped surfaces (cellar brick, wainscot and wallpaper, marble tile, stained ceilings), hundreds of props (crates, barrels, bones, pipes, beams, lamps with real point lights), blood and decals, a first-person flashlight and hands, dust in the beam, and a post-processing pass (bloom, chromatic aberration, glitch). Find every key in a huge procedural maze and reach the door.
+A single-file, first-person 3D horror game in pure WebGL (no libraries, no downloaded assets). Every texture is baked on your graphics card and every body is sculpted in code when the page loads. It plays on computers and phones. Find every key in a huge procedural maze and reach the door.
 
-**Monsters:** Weepers (move only when unseen) · Hunters (hear you run, lunge) · Lurkers (advance while your light is off) · Crawlers (fast stop-go skitterers). Each has its own jumpscare, positional audio, and scripted scares keep you on edge.
+**Monsters:** Weepers (move only when unseen) · Hunters (hear you run, lunge) · Lurkers (advance while your light is off) · Crawlers (fast stop-go skitterers) · the Hanged (asleep on the ceiling). Each has its own jumpscare, positional audio, and scripted scares keep you on edge.
 
 **Controls**
 - Keyboard/mouse: WASD, mouse look (click to lock), Shift run, Space hold breath, F flashlight
@@ -23,12 +23,14 @@ A single-file, first-person 3D horror game in pure WebGL (no libraries, no asset
 - Lockers and open rooms (v6.2): about a dozen lockers line the walls. Press E (gamepad Triangle/Y, touch HIDE) next to one to climb in: monsters cannot see or hear you, but a Hunter or Crawler that lingers right outside for a few seconds will find you. Mazes now also contain large open rooms.
 - The Hanged (v7): a pale thing hanging upside down from the ceiling on a chain. It stays still until you walk under it making any noise. Hold your breath (Space) to slip past, or throw a bottle to lure it. Once it drops it hunts like a Hunter.
 - Flares (v7): find them around the maze and press R (gamepad L1, touch FLARE) to light one. Weepers within a few metres stay frozen and Lurkers will not cross the light. They burn for 30 seconds.
-- Mimic lockers (v7): about one locker in ten is a trap with a dark red handle. Opening it calls the nearest Hunter or Crawler to the door.
-- Render upgrade (v7): edge anti-aliasing (FXAA), ambient occlusion from the maze layout (corners and wall edges are properly shaded), and much smoother curved models.
+- Mimic lockers (v7): about one locker in ten is a trap. Opening it calls the nearest Hunter or Crawler to the door.
+- Render upgrade (v7): edge anti-aliasing (FXAA), ambient occlusion from the maze layout (corners and wall edges are properly shaded).
+- New renderer (v8): baked brick, plaster, tin, wood, metal, stone and skin materials with physically based lighting, a flashlight with a real beam pattern, soft shadows, light bouncing off nearby walls, puddles, ground mist and HDR bloom. All five monsters, your hands and your teammates are new sculpted models. The hall itself is behind the start menu.
+- Fairer ambushes (v8): the Hanged and mimic lockers now take a moment to recover before they can move or catch you. Mimic lockers show claw marks and fresh blood. A bottle now really does draw the Hanged down and away.
+- Phones and tablets (v8): the left thumb gets a stick that appears where you touch (push past the ring to run), the right thumb looks around, and LIGHT, BREATH, THROW, FLARE and HIDE are buttons. Also vibration, pause, chat, full screen in landscape where the browser allows it, and a lighter graphics preset. On an iPhone use Share, Add to Home Screen for full screen. Tested in an emulated phone browser, not yet on real phones.
 - Graphics: High/Medium/Low presets plus automatic resolution scaling that drops pixels when the frame rate sags and restores them when it recovers.
 - Difficulty: Easy / Normal / Nightmare (monster speed, hearing, battery drain, scare frequency). Your best escape time is saved on this device.
 - Atmosphere: cave reverb on all one-shot sounds, random drips, creaks and whispers, and a faint chime that quickens as you near a key.
-- Touch: virtual stick, drag to look, on-screen buttons.
 
 ## How the repo is used
 

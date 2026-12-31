@@ -1,7 +1,7 @@
 {
-  "version": "7.0.0",
+  "version": "8.0.0",
   "title": "HOLLOW HALL",
-  "news": "Something hangs above the corridor. Flares. Anti-aliasing. Smoother shadows.",
+  "news": "Rebuilt from the walls up. Now on your phone, too.",
   "mazeSize": 14,
   "keys": 6,
   "batteries": 12,
