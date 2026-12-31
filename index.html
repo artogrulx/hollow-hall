@@ -139,7 +139,7 @@
 "use strict";
 /* ================= Live data: latest GitHub Release, fallback to bundled JSON ================= */
 const REPO = "artogrulx/hollow-hall";
-const DEFAULTS = {"version": "8.0.0", "title": "HOLLOW HALL", "news": "Rebuilt from the walls up. Now on your phone, too.", "mazeSize": 14, "keys": 6, "batteries": 12, "weepers": 3, "hunters": 2, "lurkers": 2, "crawlers": 2, "hangers": 3, "weeperSpeed": 2.1, "hunterSpeed": 3.1, "lurkerSpeed": 2.1, "crawlerSpeed": 4.4, "speedPerKey": 0.18, "flashlightRange": 16, "batteryDrainPerSec": 1.2, "eventEverySec": 26, "messages": ["It only moves when you look away.", "Don't let the light die.", "You hear breathing. It isn't yours.", "Running is loud. So is screaming.", "Six keys. One door. One of you leaves."]};
+const DEFAULTS = {"version": "8.0.1", "title": "HOLLOW HALL", "news": "Rebuilt from the walls up. Now on your phone, too.", "mazeSize": 14, "keys": 6, "batteries": 12, "weepers": 3, "hunters": 2, "lurkers": 2, "crawlers": 2, "hangers": 3, "weeperSpeed": 2.1, "hunterSpeed": 3.1, "lurkerSpeed": 2.1, "crawlerSpeed": 4.4, "speedPerKey": 0.18, "flashlightRange": 16, "batteryDrainPerSec": 1.2, "eventEverySec": 26, "messages": ["It only moves when you look away.", "Don't let the light die.", "You hear breathing. It isn't yours.", "Running is loud. So is screaming.", "Six keys. One door. One of you leaves."]};
 let CFG = {...DEFAULTS};
 function repoSlug(){
   const m = location.hostname.match(/^([^.]+)\.github\.io$/);
@@ -167,7 +167,7 @@ async function loadData(){
 }
 
 /* ================= Settings ================= */
-const SET = Object.assign({sens:1,rumble:true,mode:"hrtf",vol:.8,out:"",ctl:"",quality:"high",diff:"normal"},JSON.parse(localStorage.getItem("hh-set")||"{}"));
+const SET = Object.assign({sens:1,rumble:true,mode:"hrtf",vol:.8,out:"",ctl:"",quality:"high",diff:"normal"},(()=>{try{return JSON.parse(localStorage.getItem("hh-set")||"{}");}catch(e){return {};}})());
 const saveSet=()=>{try{localStorage.setItem("hh-set",JSON.stringify(SET));}catch(e){}};
 
 /* ================= WebGL renderer (no libraries): baked PBR textures, HDR, shadows, sculpted meshes ================= */
@@ -747,7 +747,8 @@ addEventListener("keydown",e=>{const tg=e.target&&e.target.tagName;if(tg==="INPU
 addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
 let mdown=false;cv.addEventListener("mousedown",()=>{mdown=true;if(state==="play"&&!locked)tryLock();});addEventListener("mouseup",()=>mdown=false);
 addEventListener("mousemove",e=>{if(state!=="play")return;if((document.pointerLockElement===cv||mdown)&&Math.abs(e.movementX)<220&&Math.abs(e.movementY)<220){player.yaw+=e.movementX*.0022*SET.sens;player.pitch=Math.max(-1.2,Math.min(1.2,player.pitch-e.movementY*.0022*SET.sens));}});
-function tryLock(){if(TOUCH)return;try{const p=cv.requestPointerLock();if(p&&p.catch)p.catch(()=>{});}catch(e){}}
+function tryLock(){if(TOUCH)return;try{const p=cv.requestPointerLock();if(p&&p.catch)p.catch(()=>{if(!dragTip&&state==="play"){dragTip=true;showMsg("Hold the mouse button and drag to look around.",4500);}});}catch(e){}}
+let dragTip=false;
 document.addEventListener("pointerlockchange",()=>{if(document.pointerLockElement===cv)locked=true;else if(locked){locked=false;if(state==="play"&&!chatOpen)pause();}});
 function throwBottle(){if(state!=="play"||bottles<=0||meDead)return;bottles--;
   const dx=Math.sin(player.yaw),dz=-Math.cos(player.yaw);let d=0,lx=player.x,lz=player.z;
@@ -1330,7 +1331,7 @@ function end(win){state="over";btnMode="start";document.exitPointerLock&&documen
   flashEl.style.opacity=0;fearEl.style.opacity=0;
   $("screen").style.display="flex";title(win?"YOU ESCAPED":"IT FOUND YOU",win?"#e3d09a":"#c8402c");
   let nw="You looked away. It never does.";
-  if(win){const best=+localStorage.getItem("hh-best")||0,fmt=x=>Math.floor(x/60)+":"+String(Math.floor(x%60)).padStart(2,"0");let note="";
+  if(win){let best=0;try{best=+localStorage.getItem("hh-best")||0;}catch(e){}const fmt=x=>Math.floor(x/60)+":"+String(Math.floor(x%60)).padStart(2,"0");let note="";
     if(!best||runT<best){try{localStorage.setItem("hh-best",runT);}catch(e){}note=" New best!";}nw="Escaped in "+fmt(runT)+(best?" (best "+fmt(Math.min(best,runT))+")":"")+"."+note+" ...for now.";}
   const sc=Math.max(0,Math.round(3000+keysGot*300+closeCalls*250+lured*150-runT*8+(win?5000:0))),rk=!win?"-":sc>=9000?"S":sc>=7000?"A":sc>=5000?"B":"C";
   nw+=`  Score ${sc}${win?" · Rank "+rk:""} · close calls ${closeCalls} · monsters lured ${lured}`;
