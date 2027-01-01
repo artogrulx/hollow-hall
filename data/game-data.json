@@ -1,7 +1,7 @@
 {
-  "version": "8.0.1",
-  "title": "HOLLOW HALL",
-  "news": "Rebuilt from the walls up. Now on your phone, too.",
+  "version": "8.1.0",
+  "title": "Hollow Hall",
+  "news": "Five things in here would like to meet you.",
   "mazeSize": 14,
   "keys": 6,
   "batteries": 12,
